@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Environment & Secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+!client/.env.example
+!server/.env.example
+*.pem
+*.key
+
+# Build Outputs
+dist/
+build/
+client/dist/
+server/dist/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Testing & Coverage
+coverage/
+client/coverage/
+server/coverage/
+playwright-report/
+test-results/
+
+# Private Uploaded Patient Documents (NEVER commit)
+private_uploads/
+server/private_uploads/
+uploads/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.swp

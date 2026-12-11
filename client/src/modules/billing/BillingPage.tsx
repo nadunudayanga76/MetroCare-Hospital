@@ -1,0 +1,565 @@
+import React, { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CreditCard, FileText, Plus, Printer } from 'lucide-react';
+import { extractApiErrorMessage } from '@/api/axiosClient';
+import { Badge, StatusBadge } from '@/components/common/Badge';
+import { Button } from '@/components/common/Button';
+import { Input, Select } from '@/components/common/Input';
+import { Modal } from '@/components/common/Modal';
+import { ColumnDef, DataTable } from '@/components/data-display/DataTable';
+import { PageHeader } from '@/components/data-display/PageHeader';
+import { PermissionGate } from '@/components/guards/ProtectedRoute';
+import { useToast } from '@/contexts/ToastContext';
+import { coreService } from '@/services/core.service';
+import {
+  InvoiceRow,
+  PaymentRow,
+  pharmacyBillingService,
+  UnbilledCharge
+} from '@/services/pharmacyBilling.service';
+import { formatCurrency, formatDate, formatDateTime } from '@/utils/formatters';
+
+export const BillingPage: React.FC = () => {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+
+  const [tab, setTab] = useState<'invoices' | 'payments'>('invoices');
+  const [statusFilter, setStatusFilter] = useState('');
+
+  // Generate invoice modal
+  const [createOpen, setCreateOpen] = useState(false);
+  const [selectedPatientId, setSelectedPatientId] = useState('');
+  const [selectedRefs, setSelectedRefs] = useState<string[]>([]);
+  const [discountAmount, setDiscountAmount] = useState('0');
+  const [taxRate, setTaxRate] = useState('0');
+
+  // Record payment modal
+  const [payTarget, setPayTarget] = useState<InvoiceRow | null>(null);
+  const [payAmount, setPayAmount] = useState('');
+  const [payMethod, setPayMethod] = useState('Card');
+  const [payRef, setPayRef] = useState('');
+
+  // Printable invoice/receipt view
+  const [viewInvoiceId, setViewInvoiceId] = useState<string | null>(null);
+
+  const invoicesQuery = useQuery({
+    queryKey: ['invoices', { statusFilter }],
+    queryFn: () =>
+      pharmacyBillingService.listInvoices({ limit: 50, paymentStatus: statusFilter || undefined })
+  });
+
+  const paymentsQuery = useQuery({
+    queryKey: ['payments'],
+    queryFn: () => pharmacyBillingService.listPayments({ limit: 50 }),
+    enabled: tab === 'payments'
+  });
+
+  const patientsQuery = useQuery({
+    queryKey: ['patients-billing-select'],
+    queryFn: () => coreService.listPatients({ limit: 100 }),
+    enabled: createOpen
+  });
+
+  const unbilledQuery = useQuery({
+    queryKey: ['unbilled-charges', selectedPatientId],
+    queryFn: () => pharmacyBillingService.getUnbilledCharges(selectedPatientId),
+    enabled: createOpen && Boolean(selectedPatientId)
+  });
+
+  const invoiceDetailQuery = useQuery({
+    queryKey: ['invoice-detail', viewInvoiceId],
+    queryFn: () => pharmacyBillingService.getInvoice(viewInvoiceId!),
+    enabled: Boolean(viewInvoiceId)
+  });
+
+  const createInvoiceMutation = useMutation({
+    mutationFn: () => {
+      const charges = (unbilledQuery.data?.charges ?? []).filter((c) =>
+        selectedRefs.includes(c.referenceId)
+      );
+      if (charges.length === 0) {
+        throw new Error('Select at least one unbilled charge to invoice');
+      }
+      return pharmacyBillingService.createInvoice({
+        patientId: selectedPatientId,
+        discountAmount: Number(discountAmount) || 0,
+        taxRate: Number(taxRate) || 0,
+        items: charges.map((c) => ({
+          chargeType: c.chargeType,
+          referenceModel: c.referenceModel,
+          referenceId: c.referenceId
+        }))
+      });
+    },
+    onSuccess: () => {
+      toast.success('Invoice Generated', 'All line prices calculated authoritatively on the server.');
+      setCreateOpen(false);
+      setSelectedRefs([]);
+      void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    },
+    onError: (err) => toast.error('Invoice Creation Failed', extractApiErrorMessage(err))
+  });
+
+  const recordPaymentMutation = useMutation({
+    mutationFn: () =>
+      pharmacyBillingService.recordPayment({
+        invoiceId: payTarget!._id,
+        amount: Number(payAmount),
+        paymentMethod: payMethod,
+        transactionReference: payRef || undefined
+      }),
+    onSuccess: () => {
+      toast.success('Payment Recorded', 'Invoice balance and receipt updated.');
+      setPayTarget(null);
+      setPayAmount('');
+      setPayRef('');
+      void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['payments'] });
+    },
+    onError: (err) => toast.error('Payment Failed', extractApiErrorMessage(err))
+  });
+
+  const invoiceCols: ColumnDef<InvoiceRow>[] = [
+    {
+      key: 'invoiceNumber',
+      header: 'Invoice #',
+      render: (r) => <span className="font-mono text-xs font-semibold text-navy-900">{r.invoiceNumber}</span>
+    },
+    {
+      key: 'patient',
+      header: 'Patient',
+      render: (r) => (
+        <div>
+          <p className="font-semibold text-slate-900">
+            {r.patientId?.firstName} {r.patientId?.lastName}
+          </p>
+          <p className="font-mono text-xs text-slate-500">{r.patientId?.patientId}</p>
+        </div>
+      )
+    },
+    {
+      key: 'total',
+      header: 'Total',
+      align: 'right',
+      render: (r) => <span className="font-semibold text-slate-900 tabular-nums">{formatCurrency(r.totalAmount)}</span>
+    },
+    {
+      key: 'paid',
+      header: 'Paid / Balance',
+      align: 'right',
+      render: (r) => (
+        <div className="tabular-nums">
+          <p className="text-xs font-medium text-emerald-700">Paid: {formatCurrency(r.paidAmount)}</p>
+          <p className="text-xs font-semibold text-slate-700">Due: {formatCurrency(r.balanceAmount)}</p>
+        </div>
+      )
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (r) => <StatusBadge status={r.paymentStatus} />
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      render: (r) => (
+        <div className="inline-flex gap-1.5">
+          <Button
+            size="sm"
+            variant="ghost"
+            leftIcon={<FileText className="h-3.5 w-3.5" />}
+            onClick={() => setViewInvoiceId(r._id)}
+          >
+            View
+          </Button>
+          {r.balanceAmount > 0 && r.paymentStatus !== 'Cancelled' && (
+            <PermissionGate permission="payments:record">
+              <Button
+                size="sm"
+                variant="clinical"
+                leftIcon={<CreditCard className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  setPayTarget(r);
+                  setPayAmount(String(r.balanceAmount));
+                }}
+              >
+                Record Payment
+              </Button>
+            </PermissionGate>
+          )}
+        </div>
+      )
+    }
+  ];
+
+  const paymentCols: ColumnDef<PaymentRow>[] = [
+    { key: 'receipt', header: 'Receipt #', render: (r) => <span className="font-mono text-xs font-semibold text-navy-900">{r.receiptNumber}</span> },
+    { key: 'invoice', header: 'Invoice #', render: (r) => <span className="font-mono text-xs">{r.invoiceId?.invoiceNumber}</span> },
+    { key: 'patient', header: 'Patient', render: (r) => `${r.patientId?.firstName} ${r.patientId?.lastName}` },
+    { key: 'method', header: 'Method', render: (r) => <Badge variant="info">{r.paymentMethod}</Badge> },
+    {
+      key: 'amount',
+      header: 'Amount',
+      align: 'right',
+      render: (r) => (
+        <span className={`font-bold tabular-nums ${r.type === 'Refund' ? 'text-red-600' : 'text-emerald-700'}`}>
+          {r.type === 'Refund' ? '-' : '+'}
+          {formatCurrency(r.amount)}
+        </span>
+      )
+    },
+    { key: 'date', header: 'Date', render: (r) => <span className="text-xs text-slate-600">{formatDateTime(r.paymentDate)}</span> }
+  ];
+
+  const detail = invoiceDetailQuery.data;
+
+  return (
+    <div>
+      <PageHeader
+        title="Billing & Payment Management"
+        description="Server-priced hospital invoicing across consultations, laboratory, pharmacy, and admissions with partial payment & receipt support."
+        actions={
+          <PermissionGate permission="invoices:create">
+            <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setCreateOpen(true)}>
+              Generate Invoice
+            </Button>
+          </PermissionGate>
+        }
+      />
+
+      <div className="mb-5 flex gap-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setTab('invoices')}
+          className={`rounded-lg px-4 py-2 text-sm font-medium ${
+            tab === 'invoices' ? 'bg-navy-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          Invoices
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('payments')}
+          className={`rounded-lg px-4 py-2 text-sm font-medium ${
+            tab === 'payments' ? 'bg-navy-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          Payment Receipts Ledger
+        </button>
+      </div>
+
+      {tab === 'invoices' ? (
+        <DataTable
+          columns={invoiceCols}
+          data={invoicesQuery.data?.data ?? []}
+          rowKey={(r) => r._id}
+          isLoading={invoicesQuery.isLoading}
+          filters={
+            <select
+              aria-label="Filter invoice status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
+            >
+              <option value="">All Payment Statuses</option>
+              {['Pending', 'Partially Paid', 'Paid', 'Refunded', 'Cancelled'].map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          }
+        />
+      ) : (
+        <DataTable
+          columns={paymentCols}
+          data={paymentsQuery.data?.data ?? []}
+          rowKey={(r) => r._id}
+          isLoading={paymentsQuery.isLoading}
+        />
+      )}
+
+      {/* Generate Invoice Modal */}
+      <Modal
+        isOpen={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Generate Patient Invoice"
+        description="Select unbilled consultations, lab tests, dispensed prescriptions, or admissions. Unit prices are enforced by the backend."
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              isLoading={createInvoiceMutation.isPending}
+              disabled={selectedRefs.length === 0}
+              onClick={() => createInvoiceMutation.mutate()}
+            >
+              Generate Invoice
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Select
+            label="Patient"
+            required
+            placeholder="Select patient..."
+            value={selectedPatientId}
+            onChange={(e) => {
+              setSelectedPatientId(e.target.value);
+              setSelectedRefs([]);
+            }}
+            options={(patientsQuery.data?.data ?? []).map((p) => ({
+              value: p._id,
+              label: `${p.patientId} — ${p.firstName} ${p.lastName}`
+            }))}
+          />
+
+          {selectedPatientId && (
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Unbilled Authoritative Charges
+              </p>
+              {unbilledQuery.isLoading ? (
+                <p className="text-xs text-slate-500">Fetching unbilled charges...</p>
+              ) : (unbilledQuery.data?.charges ?? []).length === 0 ? (
+                <p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
+                  No unbilled charges found for this patient.
+                </p>
+              ) : (
+                <div className="max-h-56 space-y-2 overflow-y-auto">
+                  {unbilledQuery.data!.charges.map((ch: UnbilledCharge) => {
+                    const checked = selectedRefs.includes(ch.referenceId);
+                    return (
+                      <label
+                        key={ch.referenceId}
+                        className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-200 p-3 text-sm hover:bg-slate-50"
+                      >
+                        <div className="flex items-center gap-3">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedRefs((prev) => [...prev, ch.referenceId]);
+                              } else {
+                                setSelectedRefs((prev) => prev.filter((id) => id !== ch.referenceId));
+                              }
+                            }}
+                            className="rounded border-slate-300 text-clinical-600"
+                          />
+                          <div>
+                            <p className="font-medium text-slate-900">{ch.description}</p>
+                            <p className="text-xs text-slate-500">
+                              {ch.chargeType} • Qty {ch.quantity} × {formatCurrency(ch.unitPrice)}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="font-bold text-navy-900 tabular-nums">
+                          {formatCurrency(ch.quantity * ch.unitPrice)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              label="Authorized Discount (USD)"
+              type="number"
+              min={0}
+              step="0.01"
+              value={discountAmount}
+              onChange={(e) => setDiscountAmount(e.target.value)}
+            />
+            <Input
+              label="Tax Rate (%)"
+              type="number"
+              min={0}
+              max={50}
+              step="0.1"
+              value={taxRate}
+              onChange={(e) => setTaxRate(e.target.value)}
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* Record Payment Modal */}
+      <Modal
+        isOpen={Boolean(payTarget)}
+        onClose={() => setPayTarget(null)}
+        title={`Record Payment — ${payTarget?.invoiceNumber || ''}`}
+        description={`Outstanding balance: ${formatCurrency(payTarget?.balanceAmount ?? 0)}`}
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setPayTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="clinical"
+              isLoading={recordPaymentMutation.isPending}
+              onClick={() => recordPaymentMutation.mutate()}
+            >
+              Record Payment
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Input
+            label="Payment Amount (USD)"
+            type="number"
+            step="0.01"
+            min="0.01"
+            max={payTarget?.balanceAmount}
+            required
+            value={payAmount}
+            onChange={(e) => setPayAmount(e.target.value)}
+          />
+          <Select
+            label="Payment Method"
+            value={payMethod}
+            onChange={(e) => setPayMethod(e.target.value)}
+            options={[
+              { value: 'Cash', label: 'Cash' },
+              { value: 'Card', label: 'Card' },
+              { value: 'Bank Transfer', label: 'Bank Transfer' }
+            ]}
+          />
+          <Input
+            label="Transaction Reference (Optional)"
+            placeholder="TXN-984412"
+            value={payRef}
+            onChange={(e) => setPayRef(e.target.value)}
+          />
+        </div>
+      </Modal>
+
+      {/* Printable Invoice & Receipt Modal */}
+      <Modal
+        isOpen={Boolean(viewInvoiceId)}
+        onClose={() => setViewInvoiceId(null)}
+        title="Hospital Invoice & Payment Receipt"
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setViewInvoiceId(null)}>
+              Close
+            </Button>
+            <Button leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>
+              Print Invoice / Receipt
+            </Button>
+          </>
+        }
+      >
+        {invoiceDetailQuery.isLoading || !detail ? (
+          <p className="py-8 text-center text-sm text-slate-500">Loading invoice...</p>
+        ) : (
+          <div className="space-y-4 text-sm">
+            <div className="flex items-start justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="font-display text-lg font-bold text-navy-900">
+                  MetroCare General Hospital
+                </h3>
+                <p className="font-mono text-xs text-slate-500">
+                  {detail.invoiceNumber} • Issued {formatDate(detail.issueDate)}
+                </p>
+              </div>
+              <StatusBadge status={detail.paymentStatus} />
+            </div>
+
+            <div className="rounded-lg bg-slate-50 p-3 text-xs">
+              <p className="text-slate-500">Billed To</p>
+              <p className="font-semibold text-slate-900">
+                {detail.patientId?.firstName} {detail.patientId?.lastName} ({detail.patientId?.patientId})
+              </p>
+              <p className="text-slate-600">{detail.patientId?.contactNumber}</p>
+            </div>
+
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-2">Description</th>
+                  <th className="py-2">Type</th>
+                  <th className="py-2 text-right">Qty</th>
+                  <th className="py-2 text-right">Unit Price</th>
+                  <th className="py-2 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(detail.items ?? []).map((it, idx) => (
+                  <tr key={idx}>
+                    <td className="py-2 font-medium text-slate-900">{it.description}</td>
+                    <td className="py-2 text-slate-600">{it.chargeType}</td>
+                    <td className="py-2 text-right tabular-nums">{it.quantity}</td>
+                    <td className="py-2 text-right tabular-nums">{formatCurrency(it.unitPrice)}</td>
+                    <td className="py-2 text-right font-semibold tabular-nums">
+                      {formatCurrency(it.lineTotal)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="ml-auto max-w-xs space-y-1 border-t border-slate-200 pt-3 text-xs tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Subtotal</span>
+                <span>{formatCurrency(detail.subtotal)}</span>
+              </div>
+              {detail.discountAmount > 0 && (
+                <div className="flex justify-between text-emerald-700">
+                  <span>Discount</span>
+                  <span>-{formatCurrency(detail.discountAmount)}</span>
+                </div>
+              )}
+              {detail.taxAmount > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Tax</span>
+                  <span>{formatCurrency(detail.taxAmount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between border-t border-slate-200 pt-1.5 text-sm font-bold text-navy-900">
+                <span>Total Amount</span>
+                <span>{formatCurrency(detail.totalAmount)}</span>
+              </div>
+              <div className="flex justify-between text-emerald-700">
+                <span>Paid</span>
+                <span>{formatCurrency(detail.paidAmount)}</span>
+              </div>
+              <div className="flex justify-between font-bold text-slate-900">
+                <span>Balance Due</span>
+                <span>{formatCurrency(detail.balanceAmount)}</span>
+              </div>
+            </div>
+
+            {(detail.payments ?? []).length > 0 && (
+              <div className="border-t border-slate-200 pt-3">
+                <p className="mb-2 text-xs font-semibold uppercase text-slate-500">
+                  Payment Receipts
+                </p>
+                {detail.payments!.map((p) => (
+                  <div key={p._id} className="flex justify-between py-1 text-xs">
+                    <span>
+                      {p.receiptNumber} • {p.paymentMethod} ({formatDateTime(p.paymentDate)})
+                    </span>
+                    <span className="font-semibold text-emerald-700 tabular-nums">
+                      {formatCurrency(p.amount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+};
