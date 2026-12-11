@@ -20,7 +20,7 @@
 
 ## 2. Environment Configuration
 
-1. Copy `.env.example` to `server/.env` and `client/.env` (never commit either file to Git).
+1. Copy `server/.env.example` to `server/.env` and `client/.env.example` to `client/.env` (never commit either `.env` file to Git).
 2. Generate high-entropy 64-byte secrets for production:
    ```bash
    node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"

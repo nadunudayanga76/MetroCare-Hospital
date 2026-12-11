@@ -3,7 +3,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Edit2, Plus } from 'lucide-react';
-import { z } from 'zod';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Badge, StatusBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
@@ -14,17 +13,8 @@ import { PageHeader } from '@/components/data-display/PageHeader';
 import { PermissionGate } from '@/components/guards/ProtectedRoute';
 import { useToast } from '@/contexts/ToastContext';
 import { useDebounce } from '@/hooks/useDebounce';
+import { departmentFormSchema, DepartmentFormValues } from '@/schemas/core.schema';
 import { coreService, DepartmentItem } from '@/services/core.service';
-
-const deptSchema = z.object({
-  code: z.string().trim().min(2, 'Code min 2 chars').max(20),
-  name: z.string().trim().min(2, 'Name is required').max(100),
-  location: z.string().trim().optional(),
-  contactExtension: z.string().trim().optional(),
-  description: z.string().trim().optional()
-});
-
-type DeptValues = z.infer<typeof deptSchema>;
 
 export const DepartmentsPage: React.FC = () => {
   const toast = useToast();
@@ -40,10 +30,10 @@ export const DepartmentsPage: React.FC = () => {
     queryFn: () => coreService.listDepartments({ page, limit: 15, search: debouncedSearch || undefined })
   });
 
-  const form = useForm<DeptValues>({ resolver: zodResolver(deptSchema) });
+  const form = useForm<DepartmentFormValues>({ resolver: zodResolver(departmentFormSchema) });
 
   const saveMutation = useMutation({
-    mutationFn: (values: DeptValues) =>
+    mutationFn: (values: DepartmentFormValues) =>
       editing
         ? coreService.updateDepartment(editing._id, {
             name: values.name,

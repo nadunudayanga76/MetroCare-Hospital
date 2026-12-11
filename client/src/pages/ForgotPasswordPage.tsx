@@ -3,19 +3,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Mail } from 'lucide-react';
-import { z } from 'zod';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
 import { Alert } from '@/components/feedback/Feedback';
 import { AuthLayout } from '@/layouts/AuthLayout';
+import { forgotPasswordFormSchema, ForgotPasswordFormValues } from '@/schemas/auth.schema';
 import { authService } from '@/services/auth.service';
-
-const forgotSchema = z.object({
-  email: z.string().trim().email('Enter a valid email address')
-});
-
-type ForgotValues = z.infer<typeof forgotSchema>;
 
 export const ForgotPasswordPage: React.FC = () => {
   const [submitted, setSubmitted] = useState(false);
@@ -25,11 +19,11 @@ export const ForgotPasswordPage: React.FC = () => {
     register,
     handleSubmit,
     formState: { errors, isSubmitting }
-  } = useForm<ForgotValues>({
-    resolver: zodResolver(forgotSchema)
+  } = useForm<ForgotPasswordFormValues>({
+    resolver: zodResolver(forgotPasswordFormSchema)
   });
 
-  const onSubmit = async (values: ForgotValues) => {
+  const onSubmit = async (values: ForgotPasswordFormValues) => {
     setError(null);
     try {
       await authService.forgotPassword(values.email);

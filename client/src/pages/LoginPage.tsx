@@ -3,7 +3,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Lock, User } from 'lucide-react';
-import { z } from 'zod';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
@@ -11,13 +10,7 @@ import { Alert } from '@/components/feedback/Feedback';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { AuthLayout } from '@/layouts/AuthLayout';
-
-const loginFormSchema = z.object({
-  identifier: z.string().trim().min(3, 'Enter your username or email'),
-  password: z.string().min(1, 'Password is required')
-});
-
-type LoginFormValues = z.infer<typeof loginFormSchema>;
+import { loginFormSchema, LoginFormValues } from '@/schemas/auth.schema';
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();

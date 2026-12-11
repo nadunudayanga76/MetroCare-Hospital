@@ -158,18 +158,20 @@ HTTP Request
 
 ```text
 Hospital Management System (HMS)/
-├── README.md                          # Project overview, setup, and doc index
-├── REQUIREMENTS_ANALYSIS.md           # Phase 01 functional/NFR analysis & module dependencies
-├── PROJECT_ARCHITECTURE.md            # System architecture & directory blueprint (this file)
-├── DATABASE_DESIGN.md                 # MongoDB Atlas 27+ collections, ER diagram, indexes
-├── API_DOCUMENTATION.md               # /api/v1 REST contracts, envelopes, OpenAPI spec plan
-├── RBAC_PERMISSION_MATRIX.md          # 7-role permission matrix & object-level rules
-├── SECURITY.md                        # Security controls, threat model, backup/DR plan
-├── DEVELOPMENT_ROADMAP.md             # 11-phase execution plan & live progress tracker
-├── TESTING_REPORT.md                  # Created in Phase 10 with real test execution metrics
-├── DEPLOYMENT_GUIDE.md                # Created in Phase 11 with production deployment guide
-├── .env.example                       # Root environment template (no secrets)
+├── README.md                          # Project overview, quickstart, and doc index
+├── package.json                       # Root-level workspace helper scripts only
 ├── .gitignore                         # Ignores .env, node_modules, dist, uploads, coverage
+├── docs/                              # All architecture, security, DB, API & ops documentation
+│   ├── REQUIREMENTS_ANALYSIS.md
+│   ├── PROJECT_ARCHITECTURE.md
+│   ├── DATABASE_DESIGN.md
+│   ├── API_DOCUMENTATION.md
+│   ├── RBAC_PERMISSION_MATRIX.md
+│   ├── SECURITY.md
+│   ├── UI_DESIGN_SYSTEM.md
+│   ├── DEVELOPMENT_ROADMAP.md
+│   ├── TESTING_REPORT.md
+│   └── DEPLOYMENT_GUIDE.md
 │
 ├── client/                            # Frontend SPA (React + Vite + TypeScript + Tailwind)
 │   ├── index.html

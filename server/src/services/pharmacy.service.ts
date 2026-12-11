@@ -9,6 +9,7 @@ import { RoleModel } from '../models/Role.model';
 import { StockMovementModel, StockMovementType } from '../models/StockMovement.model';
 import { SupplierModel } from '../models/Supplier.model';
 import { UserModel } from '../models/User.model';
+import { medicineRepository } from '../repositories/medicine.repository';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/AppError';
 import { buildPaginationMeta } from '../utils/apiResponse';
 import { escapeRegex, parsePagination } from '../utils/pagination';
@@ -438,32 +439,6 @@ export async function listStockMovements(query: Record<string, unknown>) {
 }
 
 export async function getPharmacyAlerts() {
-  const now = new Date();
   const soonDate = new Date(Date.now() + env.PHARMACY_EXPIRY_ALERT_DAYS * 86400_000);
-
-  const [lowStock, expiringSoon, expired] = await Promise.all([
-    MedicineModel.find({
-      isActive: true,
-      $expr: { $lte: ['$stockQuantity', '$reorderLevel'] }
-    })
-      .select('sku name stockQuantity reorderLevel expiryDate')
-      .sort({ stockQuantity: 1 })
-      .lean(),
-    MedicineModel.find({
-      isActive: true,
-      expiryDate: { $gt: now, $lte: soonDate }
-    })
-      .select('sku name batchNumber stockQuantity expiryDate')
-      .sort({ expiryDate: 1 })
-      .lean(),
-    MedicineModel.find({
-      isActive: true,
-      expiryDate: { $lte: now }
-    })
-      .select('sku name batchNumber stockQuantity expiryDate')
-      .sort({ expiryDate: 1 })
-      .lean()
-  ]);
-
-  return { lowStock, expiringSoon, expired };
+  return medicineRepository.findAlertBuckets(soonDate);
 }

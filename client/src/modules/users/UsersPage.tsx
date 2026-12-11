@@ -3,7 +3,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Edit2, Plus, Power, Shield } from 'lucide-react';
-import { z } from 'zod';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Badge, StatusBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
@@ -15,40 +14,15 @@ import { ROLE_LABELS, RoleCode } from '@/constants/roles';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useDebounce } from '@/hooks/useDebounce';
+import {
+  createUserFormSchema,
+  CreateUserFormValues,
+  editUserFormSchema,
+  EditUserFormValues
+} from '@/schemas/user.schema';
 import { userService } from '@/services/user.service';
 import { RoleWithPermissions, UserListItem } from '@/types/auth.types';
 import { formatDateTime } from '@/utils/formatters';
-
-const createUserFormSchema = z.object({
-  firstName: z.string().trim().min(1, 'First name is required'),
-  lastName: z.string().trim().min(1, 'Last name is required'),
-  username: z
-    .string()
-    .trim()
-    .min(3, 'Minimum 3 characters')
-    .regex(/^[a-zA-Z0-9._-]+$/, 'Letters, numbers, dots, underscores, hyphens only'),
-  email: z.string().trim().email('Valid email required'),
-  phone: z.string().trim().optional(),
-  roleCode: z.string().min(1, 'Select a role'),
-  password: z
-    .string()
-    .min(10, 'Min 10 characters')
-    .regex(/[A-Z]/, 'Include uppercase')
-    .regex(/[a-z]/, 'Include lowercase')
-    .regex(/[0-9]/, 'Include number')
-    .regex(/[^A-Za-z0-9]/, 'Include symbol')
-});
-
-const editUserFormSchema = z.object({
-  firstName: z.string().trim().min(1, 'First name is required'),
-  lastName: z.string().trim().min(1, 'Last name is required'),
-  email: z.string().trim().email('Valid email required'),
-  phone: z.string().trim().optional(),
-  roleCode: z.string().min(1, 'Select a role')
-});
-
-type CreateUserValues = z.infer<typeof createUserFormSchema>;
-type EditUserValues = z.infer<typeof editUserFormSchema>;
 
 const ROLE_OPTIONS = Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }));
 
@@ -93,12 +67,12 @@ export const UsersPage: React.FC = () => {
     enabled: rolesModalOpen
   });
 
-  const createForm = useForm<CreateUserValues>({
+  const createForm = useForm<CreateUserFormValues>({
     resolver: zodResolver(createUserFormSchema),
     defaultValues: { roleCode: 'RECEPTIONIST' }
   });
 
-  const editForm = useForm<EditUserValues>({
+  const editForm = useForm<EditUserFormValues>({
     resolver: zodResolver(editUserFormSchema)
   });
 
@@ -114,7 +88,7 @@ export const UsersPage: React.FC = () => {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: EditUserValues }) =>
+    mutationFn: ({ id, payload }: { id: string; payload: EditUserFormValues }) =>
       userService.updateUser(id, payload),
     onSuccess: () => {
       toast.success('User Updated', 'User account details have been saved.');

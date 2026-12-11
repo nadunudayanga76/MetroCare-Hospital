@@ -3,33 +3,14 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { KeyRound, Lock } from 'lucide-react';
-import { z } from 'zod';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
 import { Alert } from '@/components/feedback/Feedback';
 import { useToast } from '@/contexts/ToastContext';
 import { AuthLayout } from '@/layouts/AuthLayout';
+import { resetPasswordFormSchema, ResetPasswordFormValues } from '@/schemas/auth.schema';
 import { authService } from '@/services/auth.service';
-
-const resetSchema = z
-  .object({
-    token: z.string().trim().min(20, 'Enter the full reset token'),
-    newPassword: z
-      .string()
-      .min(10, 'Minimum 10 characters')
-      .regex(/[A-Z]/, 'Must include an uppercase letter')
-      .regex(/[a-z]/, 'Must include a lowercase letter')
-      .regex(/[0-9]/, 'Must include a number')
-      .regex(/[^A-Za-z0-9]/, 'Must include a special character'),
-    confirmPassword: z.string()
-  })
-  .refine((data) => data.newPassword === data.confirmPassword, {
-    path: ['confirmPassword'],
-    message: 'Passwords do not match'
-  });
-
-type ResetValues = z.infer<typeof resetSchema>;
 
 export const ResetPasswordPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -41,14 +22,14 @@ export const ResetPasswordPage: React.FC = () => {
     register,
     handleSubmit,
     formState: { errors, isSubmitting }
-  } = useForm<ResetValues>({
-    resolver: zodResolver(resetSchema),
+  } = useForm<ResetPasswordFormValues>({
+    resolver: zodResolver(resetPasswordFormSchema),
     defaultValues: {
       token: searchParams.get('token') || ''
     }
   });
 
-  const onSubmit = async (values: ResetValues) => {
+  const onSubmit = async (values: ResetPasswordFormValues) => {
     setError(null);
     try {
       await authService.resetPassword(values.token, values.newPassword);

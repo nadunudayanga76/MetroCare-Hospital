@@ -11,7 +11,7 @@ A complete, production-structured **MERN + TypeScript** Hospital Management Syst
 - MongoDB Atlas URI (or local MongoDB instance)
 
 ### 1. Configure Environment Variables
-Copy `.env.example` into `server/.env` and `client/.env` and update `MONGODB_URI` plus JWT secrets:
+Each application maintains its own environment configuration. Copy the respective templates and update `MONGODB_URI` plus JWT secrets:
 ```bash
 cp server/.env.example server/.env
 cp client/.env.example client/.env
@@ -73,18 +73,30 @@ npm run test
 
 ---
 
+## Project Structure
+
+```text
+Hospital Management System (HMS)/
+├── client/        # React + TypeScript + Vite + Tailwind CSS Frontend SPA
+├── server/        # Node.js + Express + TypeScript + Mongoose REST API
+├── docs/          # Architecture, Database, API, RBAC, Security, Testing & Deployment Docs
+├── .gitignore
+├── package.json   # Root workspace helper scripts only
+└── README.md
+```
+
 ## Complete Engineering Documentation
 
-- [REQUIREMENTS_ANALYSIS.md](./REQUIREMENTS_ANALYSIS.md)
-- [PROJECT_ARCHITECTURE.md](./PROJECT_ARCHITECTURE.md)
-- [DATABASE_DESIGN.md](./DATABASE_DESIGN.md)
-- [API_DOCUMENTATION.md](./API_DOCUMENTATION.md)
-- [RBAC_PERMISSION_MATRIX.md](./RBAC_PERMISSION_MATRIX.md)
-- [SECURITY.md](./SECURITY.md)
-- [docs/UI_DESIGN_SYSTEM.md](./docs/UI_DESIGN_SYSTEM.md)
-- [DEVELOPMENT_ROADMAP.md](./DEVELOPMENT_ROADMAP.md)
-- [TESTING_REPORT.md](./TESTING_REPORT.md)
-- [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md)
+- [Requirements Analysis & Module Breakdown](./docs/REQUIREMENTS_ANALYSIS.md)
+- [System Architecture & Directory Blueprint](./docs/PROJECT_ARCHITECTURE.md)
+- [MongoDB Atlas Database Design](./docs/DATABASE_DESIGN.md)
+- [API Architecture & Endpoint Specification](./docs/API_DOCUMENTATION.md)
+- [RBAC Permission Matrix](./docs/RBAC_PERMISSION_MATRIX.md)
+- [Security & Disaster Recovery](./docs/SECURITY.md)
+- [UI/UX Design System](./docs/UI_DESIGN_SYSTEM.md)
+- [Development Roadmap](./docs/DEVELOPMENT_ROADMAP.md)
+- [Testing & QA Report](./docs/TESTING_REPORT.md)
+- [Deployment & Operations Guide](./docs/DEPLOYMENT_GUIDE.md)
 
 ---
 

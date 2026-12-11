@@ -5,6 +5,7 @@ import { AppointmentStatus } from '../constants/statuses';
 import { AppointmentModel } from '../models/Appointment.model';
 import { DoctorModel } from '../models/Doctor.model';
 import { PatientModel } from '../models/Patient.model';
+import { appointmentRepository } from '../repositories/appointment.repository';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/AppError';
 import { buildPaginationMeta } from '../utils/apiResponse';
 import { generateSequentialId } from '../utils/idGenerator';
@@ -72,17 +73,13 @@ async function validateAppointmentAvailability(params: {
     }
   }
 
-  const overlapBase = {
-    status: { $nin: ['Cancelled', 'No Show'] },
-    scheduledStart: { $lt: scheduledEnd },
-    scheduledEnd: { $gt: scheduledStart },
-    ...(excludeAppointmentId ? { _id: { $ne: excludeAppointmentId } } : {})
-  };
-
-  const [doctorConflict, patientConflict] = await Promise.all([
-    AppointmentModel.findOne({ ...overlapBase, doctorId }).lean(),
-    AppointmentModel.findOne({ ...overlapBase, patientId }).lean()
-  ]);
+  const { doctorConflict, patientConflict } = await appointmentRepository.findOverlappingBookings({
+    doctorId,
+    patientId,
+    scheduledStart,
+    scheduledEnd,
+    excludeAppointmentId
+  });
 
   if (doctorConflict) {
     throw new ConflictError(

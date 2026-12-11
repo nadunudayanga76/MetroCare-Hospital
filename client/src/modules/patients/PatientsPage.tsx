@@ -3,7 +3,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Download, Edit2, Eye, FileUp, Plus } from 'lucide-react';
-import { z } from 'zod';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Badge, StatusBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
@@ -14,26 +13,9 @@ import { PageHeader } from '@/components/data-display/PageHeader';
 import { PermissionGate } from '@/components/guards/ProtectedRoute';
 import { useToast } from '@/contexts/ToastContext';
 import { useDebounce } from '@/hooks/useDebounce';
+import { patientFormSchema, PatientFormValues } from '@/schemas/core.schema';
 import { coreService, PatientItem } from '@/services/core.service';
 import { formatDate, formatDateTime } from '@/utils/formatters';
-
-const patientSchema = z.object({
-  firstName: z.string().trim().min(1, 'Required'),
-  lastName: z.string().trim().min(1, 'Required'),
-  dateOfBirth: z.string().min(4, 'Required'),
-  gender: z.enum(['Male', 'Female', 'Other']),
-  bloodGroup: z.string().default('Unknown'),
-  contactNumber: z.string().trim().min(5, 'Required'),
-  email: z.string().trim().email('Valid email').optional().or(z.literal('')),
-  street: z.string().trim().optional(),
-  city: z.string().trim().optional(),
-  emergencyName: z.string().trim().min(1, 'Required'),
-  emergencyRelation: z.string().trim().min(1, 'Required'),
-  emergencyPhone: z.string().trim().min(5, 'Required'),
-  allergies: z.string().optional()
-});
-
-type PatientFormValues = z.infer<typeof patientSchema>;
 
 export const PatientsPage: React.FC = () => {
   const toast = useToast();
@@ -69,7 +51,7 @@ export const PatientsPage: React.FC = () => {
   });
 
   const form = useForm<PatientFormValues>({
-    resolver: zodResolver(patientSchema),
+    resolver: zodResolver(patientFormSchema),
     defaultValues: { gender: 'Male', bloodGroup: 'Unknown' }
   });
 

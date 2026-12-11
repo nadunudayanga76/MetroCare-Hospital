@@ -3,7 +3,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { CalendarClock, Plus } from 'lucide-react';
-import { z } from 'zod';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Badge, StatusBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
@@ -15,20 +14,11 @@ import { PermissionGate } from '@/components/guards/ProtectedRoute';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useDebounce } from '@/hooks/useDebounce';
+import { doctorFormSchema, DoctorFormValues } from '@/schemas/core.schema';
 import { coreService, DoctorItem } from '@/services/core.service';
 import { userService } from '@/services/user.service';
 import { formatCurrency } from '@/utils/formatters';
 
-const doctorSchema = z.object({
-  userId: z.string().min(1, 'Select a Doctor user account'),
-  departmentId: z.string().min(1, 'Select a department'),
-  licenseNumber: z.string().trim().min(3, 'License required'),
-  specialization: z.string().trim().min(2, 'Specialization required'),
-  experienceYears: z.coerce.number().min(0),
-  consultationFee: z.coerce.number().min(0)
-});
-
-type DoctorValues = z.infer<typeof doctorSchema>;
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export const DoctorsPage: React.FC = () => {
@@ -60,8 +50,8 @@ export const DoctorsPage: React.FC = () => {
     enabled: createOpen
   });
 
-  const form = useForm<DoctorValues>({
-    resolver: zodResolver(doctorSchema),
+  const form = useForm<DoctorFormValues>({
+    resolver: zodResolver(doctorFormSchema),
     defaultValues: { experienceYears: 5, consultationFee: 100 }
   });
 

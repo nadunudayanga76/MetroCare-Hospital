@@ -9,6 +9,7 @@ import { IPermission } from '../models/Permission.model';
 import { RefreshTokenModel } from '../models/RefreshToken.model';
 import { IRole } from '../models/Role.model';
 import { UserModel } from '../models/User.model';
+import { userRepository } from '../repositories/user.repository';
 import { AuthenticatedUser } from '../types/api.types';
 import { AppError, BadRequestError, UnauthorizedError } from '../utils/AppError';
 import {
@@ -83,14 +84,7 @@ export async function loginUser(
 }> {
   const normalized = identifier.trim().toLowerCase();
 
-  const user = await UserModel.findOne({
-    $or: [{ email: normalized }, { username: normalized }]
-  })
-    .select('+passwordHash')
-    .populate({
-      path: 'roleId',
-      populate: { path: 'permissions' }
-    });
+  const user = await userRepository.findByIdentifierWithPassword(normalized);
 
   if (!user) {
     await recordAuditLog({

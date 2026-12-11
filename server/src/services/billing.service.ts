@@ -9,6 +9,7 @@ import { LabRequestModel } from '../models/LabRequest.model';
 import { PatientModel } from '../models/Patient.model';
 import { PaymentModel } from '../models/Payment.model';
 import { PrescriptionModel } from '../models/Prescription.model';
+import { invoiceRepository } from '../repositories/invoice.repository';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/AppError';
 import { buildPaginationMeta } from '../utils/apiResponse';
 import { generateSequentialId } from '../utils/idGenerator';
@@ -137,21 +138,9 @@ export async function listInvoices(query: Record<string, unknown>) {
 }
 
 export async function getInvoiceDetail(id: string) {
-  const invoice = await InvoiceModel.findById(id)
-    .populate('patientId', 'patientId firstName lastName contactNumber email address')
-    .populate('createdBy', 'firstName lastName')
-    .lean();
-  if (!invoice) throw new NotFoundError('Invoice not found');
-
-  const [items, payments] = await Promise.all([
-    InvoiceItemModel.find({ invoiceId: invoice._id }).lean(),
-    PaymentModel.find({ invoiceId: invoice._id })
-      .sort({ paymentDate: -1 })
-      .populate('recordedBy', 'firstName lastName')
-      .lean()
-  ]);
-
-  return { ...invoice, items, payments };
+  const detail = await invoiceRepository.findFullInvoice(id);
+  if (!detail) throw new NotFoundError('Invoice not found');
+  return detail;
 }
 
 /**

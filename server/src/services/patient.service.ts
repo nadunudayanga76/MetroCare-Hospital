@@ -5,6 +5,7 @@ import { AppointmentModel } from '../models/Appointment.model';
 import { OutpatientVisitModel } from '../models/OutpatientVisit.model';
 import { PatientModel } from '../models/Patient.model';
 import { DocumentCategory, PatientDocumentModel } from '../models/PatientDocument.model';
+import { patientRepository } from '../repositories/patient.repository';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/AppError';
 import { buildPaginationMeta } from '../utils/apiResponse';
 import { generateSequentialId } from '../utils/idGenerator';
@@ -50,10 +51,13 @@ export async function listPatients(query: Record<string, unknown>, req: Request)
     ? { 'medicalOverview.notes': 0 }
     : {};
 
-  const [items, totalItems] = await Promise.all([
-    PatientModel.find(filter, projection).sort(sort).skip(skip).limit(limit).lean(),
-    PatientModel.countDocuments(filter)
-  ]);
+  const [items, totalItems] = await patientRepository.findPaginated(
+    filter,
+    projection,
+    sort,
+    skip,
+    limit
+  );
 
   return {
     items,
@@ -62,7 +66,7 @@ export async function listPatients(query: Record<string, unknown>, req: Request)
 }
 
 export async function getPatientById(id: string, req: Request) {
-  const patient = await PatientModel.findOne({ _id: id, isDeleted: false }).lean();
+  const patient = await patientRepository.findActiveById(id);
   if (!patient) throw new NotFoundError('Patient not found');
 
   const isNonClinical = NON_CLINICAL_ROLES.has(req.user?.roleCode || '');

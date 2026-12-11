@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { connectDatabase, disconnectDatabase } from './config/database';
 import { env } from './config/env';
 import { logger } from './config/logger';
+import { startBackgroundJobs, stopBackgroundJobs } from './jobs';
 import { seedRolesAndPermissions } from './seeds/seedRolesAndPermissions';
 
 let server: http.Server | null = null;
@@ -13,6 +14,7 @@ async function bootstrap(): Promise<void> {
 
   const app = createApp();
   server = app.listen(env.PORT, () => {
+    startBackgroundJobs();
     logger.info(
       {
         port: env.PORT,
@@ -26,6 +28,7 @@ async function bootstrap(): Promise<void> {
 
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, 'Received shutdown signal');
+  stopBackgroundJobs();
 
   if (server) {
     await new Promise<void>((resolve) => {

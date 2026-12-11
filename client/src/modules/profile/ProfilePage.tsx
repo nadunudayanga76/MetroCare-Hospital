@@ -3,7 +3,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { KeyRound, LogOut, ShieldCheck, UserCheck } from 'lucide-react';
-import { z } from 'zod';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
@@ -13,33 +12,13 @@ import { ConfirmDialog } from '@/components/common/Modal';
 import { PageHeader } from '@/components/data-display/PageHeader';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
+import {
+  changePasswordFormSchema,
+  ChangePasswordFormValues,
+  profileFormSchema,
+  ProfileFormValues
+} from '@/schemas/auth.schema';
 import { authService } from '@/services/auth.service';
-
-const profileSchema = z.object({
-  firstName: z.string().trim().min(1, 'First name is required'),
-  lastName: z.string().trim().min(1, 'Last name is required'),
-  phone: z.string().trim().optional()
-});
-
-const passwordSchema = z
-  .object({
-    currentPassword: z.string().min(1, 'Current password is required'),
-    newPassword: z
-      .string()
-      .min(10, 'Minimum 10 characters')
-      .regex(/[A-Z]/, 'Must include uppercase')
-      .regex(/[a-z]/, 'Must include lowercase')
-      .regex(/[0-9]/, 'Must include number')
-      .regex(/[^A-Za-z0-9]/, 'Must include symbol'),
-    confirmPassword: z.string()
-  })
-  .refine((d) => d.newPassword === d.confirmPassword, {
-    path: ['confirmPassword'],
-    message: 'Passwords do not match'
-  });
-
-type ProfileValues = z.infer<typeof profileSchema>;
-type PasswordValues = z.infer<typeof passwordSchema>;
 
 export const ProfilePage: React.FC = () => {
   const { user, refreshUser, logout, logoutAll } = useAuth();
@@ -47,8 +26,8 @@ export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
   const [logoutAllConfirm, setLogoutAllConfirm] = useState(false);
 
-  const profileForm = useForm<ProfileValues>({
-    resolver: zodResolver(profileSchema),
+  const profileForm = useForm<ProfileFormValues>({
+    resolver: zodResolver(profileFormSchema),
     defaultValues: {
       firstName: user?.firstName || '',
       lastName: user?.lastName || '',
@@ -56,11 +35,11 @@ export const ProfilePage: React.FC = () => {
     }
   });
 
-  const passwordForm = useForm<PasswordValues>({
-    resolver: zodResolver(passwordSchema)
+  const passwordForm = useForm<ChangePasswordFormValues>({
+    resolver: zodResolver(changePasswordFormSchema)
   });
 
-  const onSaveProfile = async (values: ProfileValues) => {
+  const onSaveProfile = async (values: ProfileFormValues) => {
     try {
       await authService.updateProfile(values);
       await refreshUser();
@@ -70,7 +49,7 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
-  const onChangePassword = async (values: PasswordValues) => {
+  const onChangePassword = async (values: ChangePasswordFormValues) => {
     try {
       await authService.changePassword(values.currentPassword, values.newPassword);
       toast.success('Password Changed', 'Please sign in again with your new password.');
