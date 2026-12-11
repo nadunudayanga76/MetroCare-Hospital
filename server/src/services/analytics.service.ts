@@ -10,9 +10,11 @@ import { EmployeeModel } from '../models/Employee.model';
 import { InvoiceModel } from '../models/Invoice.model';
 import { InvoiceItemModel } from '../models/InvoiceItem.model';
 import { LabRequestModel } from '../models/LabRequest.model';
+import { LabResultModel } from '../models/LabResult.model';
 import { MedicalRecordModel } from '../models/MedicalRecord.model';
 import { MedicineModel } from '../models/Medicine.model';
 import { NursingNoteModel } from '../models/NursingNote.model';
+import { OutpatientVisitModel } from '../models/OutpatientVisit.model';
 import { PatientModel } from '../models/Patient.model';
 import { PaymentModel } from '../models/Payment.model';
 import { PrescriptionModel } from '../models/Prescription.model';
@@ -134,7 +136,9 @@ export async function getRoleDashboardSummary(req: Request) {
       pendingLabs,
       verifiedLabs,
       issuedPrescriptions,
-      upcomingList
+      upcomingList,
+      checkedInQueue,
+      verifiedLabRequests
     ] = await Promise.all([
       AppointmentModel.countDocuments({
         ...docFilter,
@@ -155,8 +159,27 @@ export async function getRoleDashboardSummary(req: Request) {
         .sort({ scheduledStart: 1 })
         .limit(8)
         .populate('patientId', 'patientId firstName lastName')
+        .lean(),
+      OutpatientVisitModel.find({
+        ...docFilter,
+        status: { $in: ['Waiting', 'In Consultation'] }
+      })
+        .sort({ visitDate: 1 })
+        .limit(12)
+        .populate('patientId', 'patientId firstName lastName gender dateOfBirth bloodGroup medicalOverview')
+        .populate('appointmentId', 'appointmentNumber scheduledStart status')
+        .lean(),
+      LabRequestModel.find({ ...docFilter, status: 'Verified' })
+        .sort({ updatedAt: -1 })
+        .limit(8)
+        .populate('patientId', 'patientId firstName lastName')
+        .populate('testId', 'testCode name')
         .lean()
     ]);
+
+    const verifiedIds = verifiedLabRequests.map((lr) => lr._id);
+    const verifiedResults = await LabResultModel.find({ labRequestId: { $in: verifiedIds } }).lean();
+    const vrMap = new Map(verifiedResults.map((r) => [String(r.labRequestId), r]));
 
     return {
       role,
@@ -168,7 +191,12 @@ export async function getRoleDashboardSummary(req: Request) {
         verifiedLabs,
         issuedPrescriptions
       },
-      upcomingAppointments: upcomingList
+      upcomingAppointments: upcomingList,
+      checkedInQueue,
+      recentVerifiedLabs: verifiedLabRequests.map((lr) => ({
+        ...lr,
+        result: vrMap.get(String(lr._id)) ?? null
+      }))
     };
   }
 

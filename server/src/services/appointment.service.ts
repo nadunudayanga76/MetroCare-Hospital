@@ -4,6 +4,7 @@ import { ROLE_CODES } from '../constants/roles';
 import { AppointmentStatus } from '../constants/statuses';
 import { AppointmentModel } from '../models/Appointment.model';
 import { DoctorModel } from '../models/Doctor.model';
+import { OutpatientVisitModel } from '../models/OutpatientVisit.model';
 import { PatientModel } from '../models/Patient.model';
 import { appointmentRepository } from '../repositories/appointment.repository';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/AppError';
@@ -11,6 +12,7 @@ import { buildPaginationMeta } from '../utils/apiResponse';
 import { generateSequentialId } from '../utils/idGenerator';
 import { parsePagination } from '../utils/pagination';
 import { recordAuditLog } from './audit.service';
+import { createNotification } from './notification.service';
 
 const ALLOWED_TRANSITIONS: Record<AppointmentStatus, AppointmentStatus[]> = {
   Scheduled: ['Confirmed', 'Checked In', 'Cancelled', 'No Show'],
@@ -217,13 +219,13 @@ export async function bookAppointment(
     scheduledEnd: end,
     visitType: input.visitType || 'Consultation',
     reason: input.reason.trim(),
-    status: 'Scheduled',
+    status: 'Confirmed',
     statusHistory: [
       {
-        status: 'Scheduled',
+        status: 'Confirmed',
         changedBy: req.user!.userId,
         changedAt: new Date(),
-        note: 'Appointment booked'
+        note: 'Appointment booked and confirmed'
       }
     ],
     consultationFeeSnapshot: doctor.consultationFee,
@@ -302,6 +304,10 @@ export async function updateAppointmentStatus(
     throw new ForbiddenError('Doctors can only update status for their own appointments');
   }
 
+  if (appt.status === status) {
+    return getAppointmentById(id, req);
+  }
+
   const allowed = ALLOWED_TRANSITIONS[appt.status];
   if (!allowed.includes(status)) {
     throw new BadRequestError(`Cannot transition appointment from '${appt.status}' to '${status}'`);
@@ -316,15 +322,65 @@ export async function updateAppointmentStatus(
   });
   await appt.save();
 
+  // Step 2 Automation: Checking in an appointment automatically creates a linked OutpatientVisit
+  // and places the patient in the Doctor's waiting queue.
+  let linkedVisit = null;
+  if (status === 'Checked In') {
+    linkedVisit = await OutpatientVisitModel.findOne({ appointmentId: appt._id }).lean();
+    if (!linkedVisit) {
+      const visitNumber = await generateSequentialId('OPD', 6, true);
+      const createdVisit = await OutpatientVisitModel.create({
+        visitNumber,
+        patientId: appt.patientId,
+        doctorId: appt.doctorId,
+        departmentId: appt.departmentId,
+        appointmentId: appt._id,
+        visitDate: new Date(),
+        chiefComplaint: appt.reason,
+        status: 'Waiting',
+        registeredBy: req.user!.userId
+      });
+      linkedVisit = createdVisit.toObject();
+
+      const doctorDoc = await DoctorModel.findById(appt.doctorId).select('userId').lean();
+      if (doctorDoc?.userId) {
+        await createNotification({
+          recipientUserId: String(doctorDoc.userId),
+          type: 'APPOINTMENT_CONFIRMED',
+          title: `Patient Checked In (${visitNumber})`,
+          message: `Appointment ${appt.appointmentNumber} has checked in and is now in your consultation waiting queue.`,
+          resourceType: 'OutpatientVisit',
+          resourceId: String(createdVisit._id)
+        });
+      }
+    }
+  } else if (status === 'In Progress') {
+    await OutpatientVisitModel.updateOne(
+      { appointmentId: appt._id },
+      { $set: { status: 'In Consultation' } }
+    );
+  } else if (status === 'Completed') {
+    await OutpatientVisitModel.updateOne(
+      { appointmentId: appt._id },
+      { $set: { status: 'Completed' } }
+    );
+  } else if (status === 'Cancelled' || status === 'No Show') {
+    await OutpatientVisitModel.updateOne(
+      { appointmentId: appt._id },
+      { $set: { status: 'Cancelled' } }
+    );
+  }
+
   await recordAuditLog({
     req,
     action: 'APPOINTMENT_STATUS_UPDATED',
     resourceType: 'Appointment',
     resourceId: id,
-    metadata: { status }
+    metadata: { status, ...(linkedVisit ? { visitNumber: linkedVisit.visitNumber } : {}) }
   });
 
-  return getAppointmentById(id, req);
+  const detail = await getAppointmentById(id, req);
+  return { ...detail, visit: linkedVisit };
 }
 
 export async function cancelAppointment(id: string, reason: string, req: Request) {

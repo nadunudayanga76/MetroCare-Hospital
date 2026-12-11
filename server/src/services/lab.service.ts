@@ -5,6 +5,7 @@ import { DoctorModel } from '../models/Doctor.model';
 import { LabRequestModel } from '../models/LabRequest.model';
 import { LabResultModel } from '../models/LabResult.model';
 import { LaboratoryTestModel } from '../models/LaboratoryTest.model';
+import { MedicalRecordModel } from '../models/MedicalRecord.model';
 import { PatientModel } from '../models/Patient.model';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/AppError';
 import { buildPaginationMeta } from '../utils/apiResponse';
@@ -140,6 +141,7 @@ export async function createLabRequest(
     patientId: string;
     testId: string;
     medicalRecordId?: string;
+    outpatientVisitId?: string;
     admissionId?: string;
     priority?: 'Routine' | 'Urgent' | 'STAT';
     clinicalNotes?: string;
@@ -161,6 +163,14 @@ export async function createLabRequest(
   if (!patient) throw new NotFoundError('Patient not found');
   if (!test) throw new NotFoundError('Active laboratory test not found');
 
+  let resolvedVisitId = input.outpatientVisitId || null;
+  if (!resolvedVisitId && input.medicalRecordId) {
+    const rec = await MedicalRecordModel.findById(input.medicalRecordId)
+      .select('outpatientVisitId')
+      .lean();
+    if (rec?.outpatientVisitId) resolvedVisitId = String(rec.outpatientVisitId);
+  }
+
   const requestNumber = await generateSequentialId('LAB', 6, true);
 
   const created = await LabRequestModel.create({
@@ -168,6 +178,7 @@ export async function createLabRequest(
     patientId: patient._id,
     doctorId: doctor._id,
     medicalRecordId: input.medicalRecordId || null,
+    outpatientVisitId: resolvedVisitId,
     admissionId: input.admissionId || null,
     testId: test._id,
     priceSnapshot: test.price,

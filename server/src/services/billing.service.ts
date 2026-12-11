@@ -6,6 +6,7 @@ import { AppointmentModel } from '../models/Appointment.model';
 import { InvoiceModel } from '../models/Invoice.model';
 import { ChargeType, InvoiceItemModel } from '../models/InvoiceItem.model';
 import { LabRequestModel } from '../models/LabRequest.model';
+import { OutpatientVisitModel } from '../models/OutpatientVisit.model';
 import { PatientModel } from '../models/Patient.model';
 import { PaymentModel } from '../models/Payment.model';
 import { PrescriptionModel } from '../models/Prescription.model';
@@ -21,9 +22,31 @@ function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-export async function getUnbilledChargesForPatient(patientId: string) {
-  const patient = await PatientModel.findOne({ _id: patientId, isDeleted: false }).lean();
-  if (!patient) throw new NotFoundError('Patient not found');
+export async function getUnbilledChargesForPatient(patientOrVisitIdentifier: string) {
+  const trimmed = patientOrVisitIdentifier.trim();
+  let patient = null;
+  let visit = null;
+
+  if (/^OPD-/i.test(trimmed)) {
+    visit = await OutpatientVisitModel.findOne({ visitNumber: trimmed.toUpperCase() }).lean();
+    if (!visit) throw new NotFoundError(`Visit '${trimmed}' not found`);
+    patient = await PatientModel.findOne({ _id: visit.patientId, isDeleted: false }).lean();
+  } else if (/^PAT-/i.test(trimmed)) {
+    patient = await PatientModel.findOne({
+      patientId: trimmed.toUpperCase(),
+      isDeleted: false
+    }).lean();
+  } else if (/^[a-f\d]{24}$/i.test(trimmed)) {
+    patient = await PatientModel.findOne({ _id: trimmed, isDeleted: false }).lean();
+    if (!patient) {
+      visit = await OutpatientVisitModel.findById(trimmed).lean();
+      if (visit) {
+        patient = await PatientModel.findOne({ _id: visit.patientId, isDeleted: false }).lean();
+      }
+    }
+  }
+
+  if (!patient) throw new NotFoundError('Patient or visit not found');
 
   const [appointments, labRequests, prescriptions, admissions] = await Promise.all([
     AppointmentModel.find({
@@ -106,7 +129,7 @@ export async function getUnbilledChargesForPatient(patientId: string) {
     })
   ];
 
-  return { patient, charges };
+  return { patient, visit, charges };
 }
 
 export async function listInvoices(query: Record<string, unknown>) {
@@ -151,6 +174,7 @@ export async function getInvoiceDetail(id: string) {
 export async function createInvoice(
   input: {
     patientId: string;
+    outpatientVisitId?: string;
     dueDate?: string;
     discountAmount?: number;
     discountReason?: string;
@@ -172,6 +196,10 @@ export async function createInvoice(
       .session(session)
       .lean();
     if (!patient) throw new NotFoundError('Patient not found');
+
+    let linkedAppointmentId: string | null = null;
+    let linkedVisitId: string | null = input.outpatientVisitId || null;
+    let linkedAdmissionId: string | null = null;
 
     const resolvedItems: Array<{
       chargeType: ChargeType;
@@ -204,6 +232,14 @@ export async function createInvoice(
         });
         appt.isBilled = true;
         await appt.save(session ? { session } : undefined);
+        linkedAppointmentId = linkedAppointmentId || String(appt._id);
+        if (!linkedVisitId) {
+          const v = await OutpatientVisitModel.findOne({ appointmentId: appt._id })
+            .select('_id')
+            .session(session)
+            .lean();
+          if (v) linkedVisitId = String(v._id);
+        }
       } else if (rawItem.referenceModel === 'LabRequest' && rawItem.referenceId) {
         const lab = await LabRequestModel.findOne({
           _id: rawItem.referenceId,
@@ -227,6 +263,9 @@ export async function createInvoice(
         });
         lab.isBilled = true;
         await lab.save(session ? { session } : undefined);
+        if (!linkedVisitId && lab.outpatientVisitId) {
+          linkedVisitId = String(lab.outpatientVisitId);
+        }
       } else if (rawItem.referenceModel === 'Prescription' && rawItem.referenceId) {
         const rx = await PrescriptionModel.findOne({
           _id: rawItem.referenceId,
@@ -256,6 +295,9 @@ export async function createInvoice(
         });
         rx.isBilled = true;
         await rx.save(session ? { session } : undefined);
+        if (!linkedVisitId && rx.outpatientVisitId) {
+          linkedVisitId = String(rx.outpatientVisitId);
+        }
       } else if (rawItem.referenceModel === 'Admission' && rawItem.referenceId) {
         const adm = await AdmissionModel.findOne({
           _id: rawItem.referenceId,
@@ -284,6 +326,7 @@ export async function createInvoice(
         });
         adm.isBilled = true;
         await adm.save(session ? { session } : undefined);
+        linkedAdmissionId = linkedAdmissionId || String(adm._id);
       } else if (rawItem.chargeType === 'Other') {
         if (!rawItem.description || rawItem.manualUnitPrice === undefined || rawItem.manualUnitPrice < 0) {
           throw new BadRequestError('Manual hospital charge requires description and non-negative unit price');
@@ -327,6 +370,9 @@ export async function createInvoice(
         {
           invoiceNumber,
           patientId: patient._id,
+          appointmentId: linkedAppointmentId,
+          outpatientVisitId: linkedVisitId,
+          admissionId: linkedAdmissionId,
           issueDate: new Date(),
           dueDate,
           subtotal,
@@ -465,6 +511,24 @@ export async function recordPayment(
     invoice.balanceAmount = roundMoney(Math.max(0, invoice.totalAmount - invoice.paidAmount));
     invoice.paymentStatus = invoice.balanceAmount === 0 ? 'Paid' : 'Partially Paid';
     await invoice.save(session ? { session } : undefined);
+
+    // Step 8 Automation: Mark linked outpatient visit & appointment Completed once settled
+    if (invoice.paymentStatus === 'Paid') {
+      if (invoice.outpatientVisitId) {
+        await OutpatientVisitModel.updateOne(
+          { _id: invoice.outpatientVisitId, status: { $ne: 'Cancelled' } },
+          { $set: { status: 'Completed' } },
+          session ? { session } : undefined
+        );
+      }
+      if (invoice.appointmentId) {
+        await AppointmentModel.updateOne(
+          { _id: invoice.appointmentId, status: { $nin: ['Cancelled', 'No Show'] } },
+          { $set: { status: 'Completed' } },
+          session ? { session } : undefined
+        );
+      }
+    }
 
     await recordAuditLog({
       req,

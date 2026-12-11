@@ -136,7 +136,7 @@ describe('Phase 10 — End-to-End 13-Step Clinical & Financial Hospital Workflow
     expect(patRes.status).toBe(201);
     const patientId = patRes.body.data._id;
 
-    // Step 3: Receptionist books appointment
+    // Step 3: Receptionist books appointment -> status is immediately Confirmed
     const aptRes = await request(app)
       .post('/api/v1/appointments')
       .set('Authorization', `Bearer ${recepToken}`)
@@ -148,16 +148,28 @@ describe('Phase 10 — End-to-End 13-Step Clinical & Financial Hospital Workflow
         reason: 'Chronic wheezing evaluation'
       });
     expect(aptRes.status).toBe(201);
+    expect(aptRes.body.data.status).toBe('Confirmed');
     const appointmentId = aptRes.body.data._id;
 
-    // Step 4: Doctor views appointment
-    const docAppts = await request(app)
-      .get('/api/v1/appointments')
-      .set('Authorization', `Bearer ${docToken}`);
-    expect(docAppts.status).toBe(200);
-    expect(docAppts.body.data[0]._id).toBe(appointmentId);
+    // Step 2 (Check-In): Receptionist checks patient in -> auto-creates OPD-* Visit in Doctor's queue
+    const checkInRes = await request(app)
+      .patch(`/api/v1/appointments/${appointmentId}/status`)
+      .set('Authorization', `Bearer ${recepToken}`)
+      .send({ status: 'Checked In' });
+    expect(checkInRes.status).toBe(200);
+    expect(checkInRes.body.data.visit.visitNumber).toMatch(/^OPD-/);
+    const visitId = checkInRes.body.data.visit._id as string;
+    const visitNumber = checkInRes.body.data.visit.visitNumber as string;
 
-    // Step 5: Doctor creates medical record
+    // Step 4: Doctor opens dashboard & sees checked-in patient in waiting queue
+    const docDash = await request(app)
+      .get('/api/v1/dashboards/summary')
+      .set('Authorization', `Bearer ${docToken}`);
+    expect(docDash.status).toBe(200);
+    expect(docDash.body.data.checkedInQueue.length).toBe(1);
+    expect(docDash.body.data.checkedInQueue[0].visitNumber).toBe(visitNumber);
+
+    // Step 5: Doctor creates medical record (with symptoms, auto-linked to Visit)
     const emrRes = await request(app)
       .post('/api/v1/medical-records')
       .set('Authorization', `Bearer ${docToken}`)
@@ -165,10 +177,12 @@ describe('Phase 10 — End-to-End 13-Step Clinical & Financial Hospital Workflow
         patientId,
         appointmentId,
         chiefComplaint: 'Intermittent wheezing',
+        symptoms: 'Shortness of breath at night and mild dry cough',
         diagnoses: [{ code: 'J45.909', description: 'Unspecified asthma' }],
         treatmentPlan: 'Spirometry lab + bronchodilator inhaler'
       });
     expect(emrRes.status).toBe(201);
+    expect(String(emrRes.body.data.outpatientVisitId)).toBe(visitId);
     const medicalRecordId = emrRes.body.data._id;
 
     // Step 6: Doctor requests laboratory test
@@ -265,12 +279,19 @@ describe('Phase 10 — End-to-End 13-Step Clinical & Financial Hospital Workflow
       .send({ dispenseItems: [{ itemIndex: 0, medicineId: medId, quantity: 2 }] });
     expect(dispRes.status).toBe(200);
 
-    // Step 11 & 12: Accountant generates invoice ($180 + $70 + $80 = $330) & records full payment
+    // Step 11 & 12: Accountant looks up unbilled charges by OPD-* Visit Number, generates invoice ($330), & settles payment
+    const unbilledByVisit = await request(app)
+      .get(`/api/v1/invoices/unbilled-charges/${visitNumber}`)
+      .set('Authorization', `Bearer ${acctToken}`);
+    expect(unbilledByVisit.status).toBe(200);
+    expect(unbilledByVisit.body.data.charges.length).toBe(3);
+
     const invRes = await request(app)
       .post('/api/v1/invoices')
       .set('Authorization', `Bearer ${acctToken}`)
       .send({
         patientId,
+        outpatientVisitId: visitId,
         items: [
           { chargeType: 'Consultation', referenceModel: 'Appointment', referenceId: appointmentId },
           { chargeType: 'Laboratory', referenceModel: 'LabRequest', referenceId: labRequestId },
@@ -286,6 +307,18 @@ describe('Phase 10 — End-to-End 13-Step Clinical & Financial Hospital Workflow
       .send({ invoiceId: invRes.body.data._id, amount: 330, paymentMethod: 'Card' });
     expect(payRes.status).toBe(201);
     expect(payRes.body.data.invoice.paymentStatus).toBe('Paid');
+
+    // Step 8 Verification: Visit & Appointment auto-marked Completed + Full Journey Traceable
+    const journeyRes = await request(app)
+      .get(`/api/v1/outpatient-visits/${visitId}/journey`)
+      .set('Authorization', `Bearer ${docToken}`);
+    expect(journeyRes.status).toBe(200);
+    expect(journeyRes.body.data.visit.status).toBe('Completed');
+    expect(journeyRes.body.data.medicalRecords.length).toBe(1);
+    expect(journeyRes.body.data.labRequests.length).toBe(1);
+    expect(journeyRes.body.data.prescriptions.length).toBe(1);
+    expect(journeyRes.body.data.invoices.length).toBe(1);
+    expect(journeyRes.body.data.invoices[0].payments.length).toBe(1);
 
     // Step 13: Admin views real dashboard summary & reports + CSV export; Receptionist blocked from revenue report
     const adminDash = await request(app)

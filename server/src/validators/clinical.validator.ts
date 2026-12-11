@@ -11,6 +11,7 @@ export const createMedicalRecordSchema = z.object({
     outpatientVisitId: objectId.optional(),
     admissionId: objectId.optional(),
     chiefComplaint: z.string().trim().min(3).max(500),
+    symptoms: z.string().trim().max(1500).optional(),
     vitals: z
       .object({
         bloodPressure: z.string().optional(),
@@ -89,6 +90,7 @@ export const createPrescriptionSchema = z.object({
   body: z.object({
     patientId: objectId,
     medicalRecordId: objectId,
+    outpatientVisitId: objectId.optional(),
     items: z
       .array(
         z.object({
@@ -133,6 +135,7 @@ export const createLabRequestSchema = z.object({
     patientId: objectId,
     testId: objectId,
     medicalRecordId: objectId.optional(),
+    outpatientVisitId: objectId.optional(),
     admissionId: objectId.optional(),
     priority: z.enum(['Routine', 'Urgent', 'STAT']).optional(),
     clinicalNotes: z.string().trim().max(1000).optional()

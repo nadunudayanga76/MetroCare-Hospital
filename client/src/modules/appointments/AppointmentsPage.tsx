@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, CheckCircle2, Clock, List, Plus, XCircle } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Clock, List, Plus, Printer, XCircle } from 'lucide-react';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { StatusBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
@@ -32,12 +32,14 @@ export const AppointmentsPage: React.FC = () => {
 
   // Book appointment state
   const [bookOpen, setBookOpen] = useState(false);
+  const [departmentFilterId, setDepartmentFilterId] = useState('');
   const [patientId, setPatientId] = useState('');
   const [doctorId, setDoctorId] = useState('');
   const [slotDate, setSlotDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedSlot, setSelectedSlot] = useState<{ start: string; end: string } | null>(null);
   const [visitType, setVisitType] = useState('Consultation');
   const [reason, setReason] = useState('');
+  const [confirmedAppt, setConfirmedAppt] = useState<AppointmentItem | null>(null);
 
   // Cancel modal state
   const [cancelTarget, setCancelTarget] = useState<AppointmentItem | null>(null);
@@ -71,9 +73,20 @@ export const AppointmentsPage: React.FC = () => {
     enabled: bookOpen
   });
 
+  const departmentsQuery = useQuery({
+    queryKey: ['departments-book-select'],
+    queryFn: () => coreService.listDepartments({ limit: 100, isActive: true }),
+    enabled: bookOpen
+  });
+
   const doctorsQuery = useQuery({
-    queryKey: ['doctors-select'],
-    queryFn: () => coreService.listDoctors({ limit: 100, isActive: true }),
+    queryKey: ['doctors-select', departmentFilterId],
+    queryFn: () =>
+      coreService.listDoctors({
+        limit: 100,
+        isActive: true,
+        departmentId: departmentFilterId || undefined
+      }),
     enabled: bookOpen
   });
 
@@ -97,11 +110,12 @@ export const AppointmentsPage: React.FC = () => {
         reason: reason.trim()
       });
     },
-    onSuccess: () => {
-      toast.success('Appointment Booked', 'Slot reserved and conflict-validated.');
+    onSuccess: (created) => {
+      toast.success('Appointment Confirmed', `Booking ${created.appointmentNumber} confirmed.`);
       setBookOpen(false);
       setSelectedSlot(null);
       setReason('');
+      setConfirmedAppt(created);
       void queryClient.invalidateQueries({ queryKey: ['appointments'] });
     },
     onError: (err) => toast.error('Booking Failed', extractApiErrorMessage(err))
@@ -110,9 +124,17 @@ export const AppointmentsPage: React.FC = () => {
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
       coreService.updateAppointmentStatus(id, status),
-    onSuccess: (_, vars) => {
-      toast.success('Status Updated', `Appointment marked as ${vars.status}.`);
+    onSuccess: (updated, vars) => {
+      const visitNum = (updated as unknown as { visit?: { visitNumber?: string } })?.visit
+        ?.visitNumber;
+      toast.success(
+        `Appointment ${vars.status}`,
+        visitNum
+          ? `Visit ${visitNum} created and added to Doctor's waiting queue.`
+          : `Appointment marked as ${vars.status}.`
+      );
       void queryClient.invalidateQueries({ queryKey: ['appointments'] });
+      void queryClient.invalidateQueries({ queryKey: ['outpatient-visits'] });
     },
     onError: (err) => toast.error('Update Failed', extractApiErrorMessage(err))
   });
@@ -374,19 +396,35 @@ export const AppointmentsPage: React.FC = () => {
               }))}
             />
             <Select
-              label="Doctor"
-              required
-              placeholder="Select doctor..."
-              value={doctorId}
+              label="Department"
+              placeholder="All departments..."
+              value={departmentFilterId}
               onChange={(e) => {
-                setDoctorId(e.target.value);
+                setDepartmentFilterId(e.target.value);
+                setDoctorId('');
                 setSelectedSlot(null);
               }}
-              options={(doctorsQuery.data?.data ?? []).map((d) => ({
-                value: d._id,
-                label: `Dr. ${d.userId?.firstName} ${d.userId?.lastName} (${d.specialization})`
+              options={(departmentsQuery.data?.data ?? []).map((dep) => ({
+                value: dep._id,
+                label: `${dep.name} (${dep.code})`
               }))}
             />
+            <div className="sm:col-span-2">
+              <Select
+                label="Doctor"
+                required
+                placeholder="Select doctor..."
+                value={doctorId}
+                onChange={(e) => {
+                  setDoctorId(e.target.value);
+                  setSelectedSlot(null);
+                }}
+                options={(doctorsQuery.data?.data ?? []).map((d) => ({
+                  value: d._id,
+                  label: `Dr. ${d.userId?.firstName} ${d.userId?.lastName} (${d.specialization})`
+                }))}
+              />
+            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -459,6 +497,54 @@ export const AppointmentsPage: React.FC = () => {
             onChange={(e) => setReason(e.target.value)}
           />
         </div>
+      </Modal>
+
+      {/* Appointment Confirmation Slip Modal (Step 1.8) */}
+      <Modal
+        isOpen={Boolean(confirmedAppt)}
+        onClose={() => setConfirmedAppt(null)}
+        title="Appointment Confirmation Slip"
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setConfirmedAppt(null)}>
+              Close
+            </Button>
+            <Button leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>
+              Print Confirmation
+            </Button>
+          </>
+        }
+      >
+        {confirmedAppt && (
+          <div className="space-y-3 text-sm">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+              <span className="font-mono text-base font-bold text-navy-900">
+                {confirmedAppt.appointmentNumber}
+              </span>
+              <StatusBadge status={confirmedAppt.status} />
+            </div>
+            <div className="space-y-1.5 text-xs text-slate-700">
+              <p>
+                <strong>Patient:</strong> {confirmedAppt.patientId?.firstName}{' '}
+                {confirmedAppt.patientId?.lastName} ({confirmedAppt.patientId?.patientId})
+              </p>
+              <p>
+                <strong>Department:</strong> {confirmedAppt.departmentId?.name}
+              </p>
+              <p>
+                <strong>Physician:</strong> Dr. {confirmedAppt.doctorId?.userId?.firstName}{' '}
+                {confirmedAppt.doctorId?.userId?.lastName}
+              </p>
+              <p>
+                <strong>Date & Time:</strong> {formatDateTime(confirmedAppt.scheduledStart)}
+              </p>
+              <p>
+                <strong>Reason:</strong> {confirmedAppt.reason}
+              </p>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Cancel Appointment Modal */}

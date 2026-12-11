@@ -29,6 +29,7 @@ export const BillingPage: React.FC = () => {
   // Generate invoice modal
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedPatientId, setSelectedPatientId] = useState('');
+  const [lookupCode, setLookupCode] = useState('');
   const [selectedRefs, setSelectedRefs] = useState<string[]>([]);
   const [discountAmount, setDiscountAmount] = useState('0');
   const [taxRate, setTaxRate] = useState('0');
@@ -60,10 +61,12 @@ export const BillingPage: React.FC = () => {
     enabled: createOpen
   });
 
+  const lookupTarget = lookupCode.trim() || selectedPatientId;
+
   const unbilledQuery = useQuery({
-    queryKey: ['unbilled-charges', selectedPatientId],
-    queryFn: () => pharmacyBillingService.getUnbilledCharges(selectedPatientId),
-    enabled: createOpen && Boolean(selectedPatientId)
+    queryKey: ['unbilled-charges', lookupTarget],
+    queryFn: () => pharmacyBillingService.getUnbilledCharges(lookupTarget),
+    enabled: createOpen && Boolean(lookupTarget)
   });
 
   const invoiceDetailQuery = useQuery({
@@ -80,8 +83,14 @@ export const BillingPage: React.FC = () => {
       if (charges.length === 0) {
         throw new Error('Select at least one unbilled charge to invoice');
       }
+      const resolvedPatientId =
+        (unbilledQuery.data?.patient as { _id?: string } | undefined)?._id || selectedPatientId;
+      const resolvedVisitId = (
+        unbilledQuery.data as unknown as { visit?: { _id?: string } } | undefined
+      )?.visit?._id;
       return pharmacyBillingService.createInvoice({
-        patientId: selectedPatientId,
+        patientId: resolvedPatientId,
+        outpatientVisitId: resolvedVisitId,
         discountAmount: Number(discountAmount) || 0,
         taxRate: Number(taxRate) || 0,
         items: charges.map((c) => ({
@@ -303,22 +312,33 @@ export const BillingPage: React.FC = () => {
         }
       >
         <div className="space-y-4">
-          <Select
-            label="Patient"
-            required
-            placeholder="Select patient..."
-            value={selectedPatientId}
-            onChange={(e) => {
-              setSelectedPatientId(e.target.value);
-              setSelectedRefs([]);
-            }}
-            options={(patientsQuery.data?.data ?? []).map((p) => ({
-              value: p._id,
-              label: `${p.patientId} — ${p.firstName} ${p.lastName}`
-            }))}
-          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Select
+              label="Select Patient"
+              placeholder="Choose patient..."
+              value={selectedPatientId}
+              onChange={(e) => {
+                setSelectedPatientId(e.target.value);
+                setLookupCode('');
+                setSelectedRefs([]);
+              }}
+              options={(patientsQuery.data?.data ?? []).map((p) => ({
+                value: p._id,
+                label: `${p.patientId} — ${p.firstName} ${p.lastName}`
+              }))}
+            />
+            <Input
+              label="Or Search by Visit / Patient ID"
+              placeholder="OPD-2026-000001 or PAT-2026-000001"
+              value={lookupCode}
+              onChange={(e) => {
+                setLookupCode(e.target.value);
+                setSelectedRefs([]);
+              }}
+            />
+          </div>
 
-          {selectedPatientId && (
+          {lookupTarget && (
             <div>
               <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Unbilled Authoritative Charges

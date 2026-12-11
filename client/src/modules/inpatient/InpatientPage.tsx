@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BedDouble, LogOut, Plus } from 'lucide-react';
+import { BedDouble, Eye, LogOut, Plus } from 'lucide-react';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Badge, StatusBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
@@ -24,6 +24,7 @@ export const InpatientPage: React.FC = () => {
   const [bedOpen, setBedOpen] = useState(false);
   const [dischargeTarget, setDischargeTarget] = useState<AdmissionItem | null>(null);
   const [dischargeSummary, setDischargeSummary] = useState('');
+  const [journeyVisitId, setJourneyVisitId] = useState<string | null>(null);
 
   // Form states
   const [admitForm, setAdmitForm] = useState({
@@ -59,6 +60,11 @@ export const InpatientPage: React.FC = () => {
     queryKey: ['outpatient-visits'],
     queryFn: () => coreService.listVisits({ limit: 50 }),
     enabled: tab === 'outpatient'
+  });
+  const journeyQuery = useQuery({
+    queryKey: ['visit-journey', journeyVisitId],
+    queryFn: () => coreService.getVisitJourney(journeyVisitId!),
+    enabled: Boolean(journeyVisitId)
   });
   const patientsQuery = useQuery({
     queryKey: ['patients-all'],
@@ -216,6 +222,21 @@ export const InpatientPage: React.FC = () => {
       key: 'status',
       header: 'Status',
       render: (r) => <StatusBadge status={r.status} />
+    },
+    {
+      key: 'journey',
+      header: 'Traceability',
+      align: 'right',
+      render: (r) => (
+        <Button
+          size="sm"
+          variant="outline"
+          leftIcon={<Eye className="h-3.5 w-3.5" />}
+          onClick={() => setJourneyVisitId(r._id)}
+        >
+          View Journey
+        </Button>
+      )
     }
   ];
 
@@ -493,6 +514,80 @@ export const InpatientPage: React.FC = () => {
           <Input label="Floor" placeholder="Floor 2" value={wardForm.floor} onChange={(e) => setWardForm({ ...wardForm, floor: e.target.value })} />
           <Input label="Daily Rate (USD)" type="number" required value={wardForm.dailyRate} onChange={(e) => setWardForm({ ...wardForm, dailyRate: e.target.value })} />
         </div>
+      </Modal>
+
+      {/* End-to-End Visit Journey Traceability Modal (Step 8) */}
+      <Modal
+        isOpen={Boolean(journeyVisitId)}
+        onClose={() => setJourneyVisitId(null)}
+        title="Complete Patient Visit Journey"
+        description="End-to-end linked clinical, laboratory, pharmacy, and billing traceability"
+        size="lg"
+      >
+        {journeyQuery.isLoading || !journeyQuery.data ? (
+          <p className="py-8 text-center text-sm text-slate-500">Loading visit journey...</p>
+        ) : (
+          <div className="space-y-4 text-xs">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <p className="font-bold text-navy-900">
+                Visit {journeyQuery.data.visit.visitNumber} •{' '}
+                {journeyQuery.data.visit.patientId?.firstName}{' '}
+                {journeyQuery.data.visit.patientId?.lastName} (
+                {journeyQuery.data.visit.patientId?.patientId})
+              </p>
+              <p className="mt-1 text-slate-600">
+                Status: <strong>{journeyQuery.data.visit.status}</strong> • Appointment:{' '}
+                {journeyQuery.data.visit.appointmentId?.appointmentNumber || 'Walk-in'}
+              </p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-lg border border-slate-200 p-3">
+                <p className="font-bold text-navy-900">
+                  EMR Consultations ({journeyQuery.data.medicalRecords.length})
+                </p>
+                {journeyQuery.data.medicalRecords.map((m: { _id: string; recordNumber: string; chiefComplaint: string }) => (
+                  <p key={m._id} className="mt-1 text-slate-600">
+                    {m.recordNumber}: {m.chiefComplaint}
+                  </p>
+                ))}
+              </div>
+
+              <div className="rounded-lg border border-slate-200 p-3">
+                <p className="font-bold text-navy-900">
+                  Laboratory Orders ({journeyQuery.data.labRequests.length})
+                </p>
+                {journeyQuery.data.labRequests.map((l: { _id: string; requestNumber: string; status: string; testId?: { name: string } }) => (
+                  <p key={l._id} className="mt-1 text-slate-600">
+                    {l.requestNumber} ({l.testId?.name}) — {l.status}
+                  </p>
+                ))}
+              </div>
+
+              <div className="rounded-lg border border-slate-200 p-3">
+                <p className="font-bold text-navy-900">
+                  Prescriptions ({journeyQuery.data.prescriptions.length})
+                </p>
+                {journeyQuery.data.prescriptions.map((p: { _id: string; prescriptionNumber: string; status: string }) => (
+                  <p key={p._id} className="mt-1 text-slate-600">
+                    {p.prescriptionNumber} — {p.status}
+                  </p>
+                ))}
+              </div>
+
+              <div className="rounded-lg border border-slate-200 p-3">
+                <p className="font-bold text-navy-900">
+                  Invoices & Payments ({journeyQuery.data.invoices.length})
+                </p>
+                {journeyQuery.data.invoices.map((i: { _id: string; invoiceNumber: string; totalAmount: number; paymentStatus: string }) => (
+                  <p key={i._id} className="mt-1 text-slate-600">
+                    {i.invoiceNumber}: {formatCurrency(i.totalAmount)} ({i.paymentStatus})
+                  </p>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Add Bed Modal */}

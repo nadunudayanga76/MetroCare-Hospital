@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -37,6 +37,10 @@ import { PageHeader } from '@/components/data-display/PageHeader';
 import { StatCard } from '@/components/data-display/StatCard';
 import { Alert, Spinner } from '@/components/feedback/Feedback';
 import { useAuth } from '@/contexts/AuthContext';
+import {
+  DoctorConsultationModal,
+  QueueVisitItem
+} from '@/modules/emr/DoctorConsultationModal';
 import { staffAnalyticsService } from '@/services/staffAnalytics.service';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
 
@@ -44,6 +48,7 @@ const CHART_COLORS = ['#0F2942', '#0D9488', '#0284C7', '#D97706', '#15803D', '#D
 
 export const RoleDashboardPage: React.FC = () => {
   const { user } = useAuth();
+  const [activeConsultVisit, setActiveConsultVisit] = useState<QueueVisitItem | null>(null);
 
   const query = useQuery({
     queryKey: ['role-dashboard', user?.roleCode],
@@ -82,6 +87,17 @@ export const RoleDashboardPage: React.FC = () => {
       reason: string;
       patientId?: { patientId: string; firstName: string; lastName: string };
       doctorId?: { userId?: { firstName: string; lastName: string } };
+    }>;
+    checkedInQueue?: QueueVisitItem[];
+    recentVerifiedLabs?: Array<{
+      _id: string;
+      requestNumber: string;
+      patientId?: { patientId: string; firstName: string; lastName: string };
+      testId?: { testCode: string; name: string };
+      result?: {
+        parameters?: Array<{ parameterName: string; value: string; unit?: string; flag: string }>;
+        interpretation?: string;
+      } | null;
     }>;
     activeAdmissions?: Array<{
       _id: string;
@@ -209,8 +225,84 @@ export const RoleDashboardPage: React.FC = () => {
           <StatCard title="Prescriptions Issued" value={k.issuedPrescriptions} icon={<Pill className="h-5 w-5" />} accent="sky" />
         </div>
 
+        <div className="grid gap-6 lg:grid-cols-12">
+          <Card className="lg:col-span-7">
+            <CardHeader
+              title="Checked-In Patient Waiting Queue"
+              description="Patients checked in by reception ready for consultation (Steps 2–5)"
+            />
+            {(data.checkedInQueue ?? []).length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">
+                No checked-in patients currently waiting.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {data.checkedInQueue!.map((visit) => (
+                  <div
+                    key={visit._id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+                  >
+                    <div>
+                      <p className="font-semibold text-navy-900">
+                        {visit.patientId?.firstName} {visit.patientId?.lastName}{' '}
+                        <span className="font-mono text-xs text-slate-500">
+                          ({visit.patientId?.patientId})
+                        </span>
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Visit {visit.visitNumber} • {visit.chiefComplaint || 'General consultation'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge status={visit.status} />
+                      <Button
+                        size="sm"
+                        variant="clinical"
+                        onClick={() => setActiveConsultVisit(visit)}
+                      >
+                        Consult Patient
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card className="lg:col-span-5">
+            <CardHeader
+              title="Verified Lab Results Ready"
+              description="Signed-off diagnostic reports for your review"
+            />
+            {(data.recentVerifiedLabs ?? []).length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">
+                No verified lab results yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {data.recentVerifiedLabs!.map((lab) => (
+                  <div key={lab._id} className="py-3 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-navy-900">
+                        {lab.testId?.name} ({lab.requestNumber})
+                      </span>
+                      <StatusBadge status="Verified" />
+                    </div>
+                    <p className="mt-0.5 text-slate-600">
+                      {lab.patientId?.firstName} {lab.patientId?.lastName} •{' '}
+                      {lab.result?.parameters?.[0]
+                        ? `${lab.result.parameters[0].parameterName}: ${lab.result.parameters[0].value} ${lab.result.parameters[0].unit || ''} (${lab.result.parameters[0].flag})`
+                        : 'Report ready'}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+
         <Card>
-          <CardHeader title="Upcoming Patient Appointments" description="Assigned clinical queue" />
+          <CardHeader title="Upcoming Patient Appointments" description="Assigned clinical schedule" />
           {(data.upcomingAppointments ?? []).length === 0 ? (
             <p className="py-6 text-center text-sm text-slate-500">No upcoming appointments queued.</p>
           ) : (
@@ -232,6 +324,11 @@ export const RoleDashboardPage: React.FC = () => {
             </div>
           )}
         </Card>
+
+        <DoctorConsultationModal
+          visit={activeConsultVisit}
+          onClose={() => setActiveConsultVisit(null)}
+        />
       </div>
     );
   }

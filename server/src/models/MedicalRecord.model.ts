@@ -9,6 +9,7 @@ export interface IMedicalRecord extends Document {
   admissionId?: Types.ObjectId | null;
   visitDate: Date;
   chiefComplaint: string;
+  symptoms?: string;
   vitals?: {
     bloodPressure?: string;
     heartRate?: number;
@@ -50,6 +51,7 @@ const medicalRecordSchema = new Schema<IMedicalRecord>(
     admissionId: { type: Schema.Types.ObjectId, ref: 'Admission', default: null },
     visitDate: { type: Date, default: Date.now },
     chiefComplaint: { type: String, required: true, trim: true, maxlength: 500 },
+    symptoms: { type: String, trim: true, maxlength: 1500 },
     vitals: {
       bloodPressure: String,
       heartRate: Number,

@@ -326,6 +326,10 @@ export const coreService = {
     const res = await axiosClient.post(API_ENDPOINTS.OUTPATIENT_VISITS, payload);
     return res.data.data;
   },
+  async getVisitJourney(visitId: string) {
+    const res = await axiosClient.get(`${API_ENDPOINTS.OUTPATIENT_VISITS}/${visitId}/journey`);
+    return res.data.data;
+  },
   async listWards() {
     const res = await axiosClient.get<ApiSuccessResponse<WardItem[]>>(API_ENDPOINTS.WARDS);
     return res.data.data;

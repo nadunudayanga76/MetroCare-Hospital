@@ -79,6 +79,7 @@ export const dispensePrescriptionSchema = z.object({
 export const createInvoiceSchema = z.object({
   body: z.object({
     patientId: objectId,
+    outpatientVisitId: objectId.optional(),
     dueDate: z.string().optional(),
     discountAmount: z.coerce.number().min(0).optional(),
     discountReason: z.string().trim().max(200).optional(),

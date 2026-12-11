@@ -1,8 +1,10 @@
 import { Request } from 'express';
 import { ROLE_CODES } from '../constants/roles';
+import { AppointmentModel } from '../models/Appointment.model';
 import { DoctorModel } from '../models/Doctor.model';
 import { MedicalRecordModel } from '../models/MedicalRecord.model';
 import { NursingNoteModel } from '../models/NursingNote.model';
+import { OutpatientVisitModel } from '../models/OutpatientVisit.model';
 import { PatientModel } from '../models/Patient.model';
 import { PrescriptionModel } from '../models/Prescription.model';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/AppError';
@@ -87,6 +89,7 @@ export async function createMedicalRecord(
     outpatientVisitId?: string;
     admissionId?: string;
     chiefComplaint: string;
+    symptoms?: string;
     vitals?: Record<string, unknown>;
     examinationNotes?: string;
     diagnoses: Array<{ code?: string; description: string; type?: 'Primary' | 'Secondary' }>;
@@ -107,16 +110,32 @@ export async function createMedicalRecord(
   const patient = await PatientModel.findOne({ _id: input.patientId, isDeleted: false }).lean();
   if (!patient) throw new NotFoundError('Patient not found');
 
+  // Resolve cross-linkage between Appointment and OutpatientVisit automatically
+  let resolvedVisitId = input.outpatientVisitId || null;
+  let resolvedAppointmentId = input.appointmentId || null;
+  if (!resolvedVisitId && resolvedAppointmentId) {
+    const visit = await OutpatientVisitModel.findOne({ appointmentId: resolvedAppointmentId })
+      .select('_id')
+      .lean();
+    if (visit) resolvedVisitId = String(visit._id);
+  } else if (resolvedVisitId && !resolvedAppointmentId) {
+    const visit = await OutpatientVisitModel.findById(resolvedVisitId)
+      .select('appointmentId')
+      .lean();
+    if (visit?.appointmentId) resolvedAppointmentId = String(visit.appointmentId);
+  }
+
   const recordNumber = await generateSequentialId('EMR', 6, true);
 
   const created = await MedicalRecordModel.create({
     recordNumber,
     patientId: patient._id,
     doctorId: doctor._id,
-    appointmentId: input.appointmentId || null,
-    outpatientVisitId: input.outpatientVisitId || null,
+    appointmentId: resolvedAppointmentId,
+    outpatientVisitId: resolvedVisitId,
     admissionId: input.admissionId || null,
     chiefComplaint: input.chiefComplaint.trim(),
+    symptoms: input.symptoms?.trim(),
     vitals: input.vitals,
     examinationNotes: input.examinationNotes,
     diagnoses: input.diagnoses.map((d) => ({
@@ -130,6 +149,20 @@ export async function createMedicalRecord(
     status: 'Finalized',
     version: 1
   });
+
+  // Transition active visit & appointment into consultation automatically
+  if (resolvedVisitId) {
+    await OutpatientVisitModel.updateOne(
+      { _id: resolvedVisitId, status: 'Waiting' },
+      { $set: { status: 'In Consultation' } }
+    );
+  }
+  if (resolvedAppointmentId) {
+    await AppointmentModel.updateOne(
+      { _id: resolvedAppointmentId, status: { $in: ['Confirmed', 'Checked In'] } },
+      { $set: { status: 'In Progress' } }
+    );
+  }
 
   await recordAuditLog({
     req,
@@ -304,6 +337,7 @@ export async function createPrescription(
   input: {
     patientId: string;
     medicalRecordId: string;
+    outpatientVisitId?: string;
     items: Array<{
       medicineId?: string;
       medicineNameSnapshot: string;
@@ -337,6 +371,7 @@ export async function createPrescription(
     patientId: input.patientId,
     doctorId: doctor._id,
     medicalRecordId: record._id,
+    outpatientVisitId: input.outpatientVisitId || record.outpatientVisitId || null,
     items: input.items.map((item) => ({
       medicineId: item.medicineId || null,
       medicineNameSnapshot: item.medicineNameSnapshot.trim(),

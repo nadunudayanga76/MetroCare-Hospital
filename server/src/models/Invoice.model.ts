@@ -5,6 +5,7 @@ export interface IInvoice extends Document {
   invoiceNumber: string;
   patientId: Types.ObjectId;
   appointmentId?: Types.ObjectId | null;
+  outpatientVisitId?: Types.ObjectId | null;
   admissionId?: Types.ObjectId | null;
   issueDate: Date;
   dueDate: Date;
@@ -28,6 +29,7 @@ const invoiceSchema = new Schema<IInvoice>(
     invoiceNumber: { type: String, required: true, unique: true, trim: true },
     patientId: { type: Schema.Types.ObjectId, ref: 'Patient', required: true },
     appointmentId: { type: Schema.Types.ObjectId, ref: 'Appointment', default: null },
+    outpatientVisitId: { type: Schema.Types.ObjectId, ref: 'OutpatientVisit', default: null, index: true },
     admissionId: { type: Schema.Types.ObjectId, ref: 'Admission', default: null },
     issueDate: { type: Date, default: Date.now },
     dueDate: { type: Date, required: true },

@@ -18,6 +18,11 @@ export const updateVisit = asyncHandler(async (req: Request, res: Response) => {
   sendSuccess(req, res, updated, 'Outpatient visit updated');
 });
 
+export const getVisitJourney = asyncHandler(async (req: Request, res: Response) => {
+  const journey = await inpatientService.getOutpatientVisitJourney(req.params.id, req);
+  sendSuccess(req, res, journey, 'End-to-end patient visit journey retrieved');
+});
+
 export const listWards = asyncHandler(async (req: Request, res: Response) => {
   const wards = await inpatientService.listWards();
   sendSuccess(req, res, wards, 'Wards retrieved');

@@ -2,10 +2,18 @@ import { Request } from 'express';
 import { ERROR_CODES } from '../constants/errorCodes';
 import { ROLE_CODES } from '../constants/roles';
 import { AdmissionModel } from '../models/Admission.model';
+import { AppointmentModel } from '../models/Appointment.model';
 import { BedModel } from '../models/Bed.model';
 import { DoctorModel } from '../models/Doctor.model';
+import { InvoiceModel } from '../models/Invoice.model';
+import { InvoiceItemModel } from '../models/InvoiceItem.model';
+import { LabRequestModel } from '../models/LabRequest.model';
+import { LabResultModel } from '../models/LabResult.model';
+import { MedicalRecordModel } from '../models/MedicalRecord.model';
 import { OutpatientVisitModel } from '../models/OutpatientVisit.model';
 import { PatientModel } from '../models/Patient.model';
+import { PaymentModel } from '../models/Payment.model';
+import { PrescriptionModel } from '../models/Prescription.model';
 import { WardModel } from '../models/Ward.model';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/AppError';
 import { buildPaginationMeta } from '../utils/apiResponse';
@@ -100,6 +108,13 @@ export async function updateOutpatientVisit(
   ).lean();
   if (!updated) throw new NotFoundError('Outpatient visit not found');
 
+  if (input.status === 'Completed' && updated.appointmentId) {
+    await AppointmentModel.updateOne(
+      { _id: updated.appointmentId, status: { $nin: ['Cancelled', 'No Show'] } },
+      { $set: { status: 'Completed' } }
+    );
+  }
+
   await recordAuditLog({
     req,
     action: 'OUTPATIENT_VISIT_UPDATED',
@@ -108,6 +123,81 @@ export async function updateOutpatientVisit(
     metadata: { status: updated.status }
   });
   return updated;
+}
+
+/**
+ * Returns the complete end-to-end traceable patient journey for an OutpatientVisit,
+ * respecting RBAC boundaries (clinical narrative stripped for non-clinical roles).
+ */
+export async function getOutpatientVisitJourney(visitId: string, req: Request) {
+  const visit = await OutpatientVisitModel.findById(visitId)
+    .populate('patientId', 'patientId firstName lastName gender dateOfBirth bloodGroup contactNumber medicalOverview')
+    .populate({ path: 'doctorId', populate: { path: 'userId', select: 'firstName lastName' } })
+    .populate('departmentId', 'name code')
+    .populate('appointmentId')
+    .lean();
+
+  if (!visit) throw new NotFoundError('Outpatient visit not found');
+
+  const isClinical = [ROLE_CODES.ADMIN, ROLE_CODES.DOCTOR, ROLE_CODES.NURSE].includes(
+    req.user!.roleCode as never
+  );
+
+  const appointmentId = visit.appointmentId
+    ? (visit.appointmentId as unknown as { _id: unknown })._id
+    : null;
+
+  const [medicalRecords, labRequests, prescriptions, invoices] = await Promise.all([
+    isClinical
+      ? MedicalRecordModel.find({
+          $or: [
+            { outpatientVisitId: visit._id },
+            ...(appointmentId ? [{ appointmentId }] : [])
+          ]
+        })
+          .sort({ createdAt: -1 })
+          .lean()
+      : Promise.resolve([]),
+    LabRequestModel.find({
+      $or: [{ outpatientVisitId: visit._id }]
+    })
+      .populate('testId', 'testCode name price')
+      .lean(),
+    PrescriptionModel.find({ outpatientVisitId: visit._id }).lean(),
+    InvoiceModel.find({
+      $or: [
+        { outpatientVisitId: visit._id },
+        ...(appointmentId ? [{ appointmentId }] : [])
+      ]
+    }).lean()
+  ]);
+
+  const labReqIds = labRequests.map((l) => l._id);
+  const labResults = isClinical
+    ? await LabResultModel.find({ labRequestId: { $in: labReqIds } }).lean()
+    : [];
+  const resMap = new Map(labResults.map((r) => [String(r.labRequestId), r]));
+
+  const invIds = invoices.map((i) => i._id);
+  const [invoiceItems, payments] = await Promise.all([
+    InvoiceItemModel.find({ invoiceId: { $in: invIds } }).lean(),
+    PaymentModel.find({ invoiceId: { $in: invIds } }).sort({ paymentDate: -1 }).lean()
+  ]);
+
+  return {
+    visit,
+    medicalRecords,
+    labRequests: labRequests.map((l) => ({
+      ...l,
+      result: resMap.get(String(l._id)) ?? null
+    })),
+    prescriptions,
+    invoices: invoices.map((inv) => ({
+      ...inv,
+      items: invoiceItems.filter((it) => String(it.invoiceId) === String(inv._id)),
+      payments: payments.filter((p) => String(p.invoiceId) === String(inv._id))
+    }))
+  };
 }
 
 // --- Wards & Beds ---

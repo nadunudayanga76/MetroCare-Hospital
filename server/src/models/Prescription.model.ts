@@ -18,6 +18,7 @@ export interface IPrescription extends Document {
   patientId: Types.ObjectId;
   doctorId: Types.ObjectId;
   medicalRecordId: Types.ObjectId;
+  outpatientVisitId?: Types.ObjectId | null;
   items: IPrescriptionItem[];
   status: PrescriptionStatus;
   dispensedBy?: Types.ObjectId | null;
@@ -37,6 +38,12 @@ const prescriptionSchema = new Schema<IPrescription>(
       type: Schema.Types.ObjectId,
       ref: 'MedicalRecord',
       required: true,
+      index: true
+    },
+    outpatientVisitId: {
+      type: Schema.Types.ObjectId,
+      ref: 'OutpatientVisit',
+      default: null,
       index: true
     },
     items: [

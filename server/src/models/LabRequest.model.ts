@@ -6,6 +6,7 @@ export interface ILabRequest extends Document {
   patientId: Types.ObjectId;
   doctorId: Types.ObjectId;
   medicalRecordId?: Types.ObjectId | null;
+  outpatientVisitId?: Types.ObjectId | null;
   admissionId?: Types.ObjectId | null;
   testId: Types.ObjectId;
   priceSnapshot: number;
@@ -28,6 +29,7 @@ const labRequestSchema = new Schema<ILabRequest>(
     patientId: { type: Schema.Types.ObjectId, ref: 'Patient', required: true },
     doctorId: { type: Schema.Types.ObjectId, ref: 'Doctor', required: true },
     medicalRecordId: { type: Schema.Types.ObjectId, ref: 'MedicalRecord', default: null },
+    outpatientVisitId: { type: Schema.Types.ObjectId, ref: 'OutpatientVisit', default: null, index: true },
     admissionId: { type: Schema.Types.ObjectId, ref: 'Admission', default: null },
     testId: { type: Schema.Types.ObjectId, ref: 'LaboratoryTest', required: true },
     priceSnapshot: { type: Number, required: true, min: 0 },

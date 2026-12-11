@@ -22,6 +22,11 @@ outpatientRouter.post(
   validateRequest(createOutpatientVisitSchema),
   inpatientController.createVisit
 );
+outpatientRouter.get(
+  '/:id/journey',
+  authorizePermission(PERMISSIONS.VISITS_READ),
+  inpatientController.getVisitJourney
+);
 outpatientRouter.patch(
   '/:id',
   authorizePermission(PERMISSIONS.VISITS_UPDATE),
