@@ -2,14 +2,14 @@ import { z } from 'zod';
 
 export const strongPasswordSchema = z
   .string()
-  .min(10, 'Minimum 10 characters')
+  .min(8, 'Minimum 8 characters')
   .regex(/[A-Z]/, 'Must include an uppercase letter')
   .regex(/[a-z]/, 'Must include a lowercase letter')
   .regex(/[0-9]/, 'Must include a number')
   .regex(/[^A-Za-z0-9]/, 'Must include a special character');
 
 export const loginFormSchema = z.object({
-  identifier: z.string().trim().min(3, 'Enter your username or email'),
+  identifier: z.string().trim().min(2, 'Enter your username or email'),
   password: z.string().min(1, 'Password is required')
 });
 export type LoginFormValues = z.infer<typeof loginFormSchema>;
@@ -55,9 +55,8 @@ export const registerPatientFormSchema = z
     username: z
       .string()
       .trim()
-      .min(3, 'Username must be at least 3 characters')
-      .max(50, 'Username is too long')
-      .regex(/^[a-zA-Z0-9._-]+$/, 'Only letters, numbers, dots, underscores, or hyphens'),
+      .min(2, 'Username must be at least 2 characters')
+      .max(50, 'Username is too long'),
     email: z.string().trim().email('Enter a valid email address'),
     password: strongPasswordSchema,
     confirmPassword: z.string(),

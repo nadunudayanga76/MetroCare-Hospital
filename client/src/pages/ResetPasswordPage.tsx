@@ -60,7 +60,7 @@ export const ResetPasswordPage: React.FC = () => {
           label="New Password"
           type="password"
           required
-          helperText="At least 10 characters with uppercase, lowercase, number, and symbol."
+          helperText="At least 8 characters with uppercase, lowercase, number, and symbol."
           leftIcon={<Lock className="h-4 w-4" />}
           error={errors.newPassword?.message}
           {...register('newPassword')}

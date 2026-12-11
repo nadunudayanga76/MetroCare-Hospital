@@ -4,11 +4,7 @@ import { strongPasswordSchema } from './auth.schema';
 export const createUserFormSchema = z.object({
   firstName: z.string().trim().min(1, 'First name is required'),
   lastName: z.string().trim().min(1, 'Last name is required'),
-  username: z
-    .string()
-    .trim()
-    .min(3, 'Minimum 3 characters')
-    .regex(/^[a-zA-Z0-9._-]+$/, 'Letters, numbers, dots, underscores, hyphens only'),
+  username: z.string().trim().min(2, 'Minimum 2 characters').max(50, 'Username is too long'),
   email: z.string().trim().email('Valid email required'),
   phone: z.string().trim().optional(),
   roleCode: z.string().min(1, 'Select a role'),

@@ -9,9 +9,8 @@ export const createUserSchema = z.object({
     username: z
       .string()
       .trim()
-      .min(3)
-      .max(50)
-      .regex(/^[a-zA-Z0-9._-]+$/, 'Username may contain only letters, numbers, dots, underscores, and hyphens'),
+      .min(2)
+      .max(50),
     email: z.string().trim().email(),
     password: strongPasswordSchema,
     firstName: z.string().trim().min(1).max(80),

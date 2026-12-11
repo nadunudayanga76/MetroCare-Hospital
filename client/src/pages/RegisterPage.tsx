@@ -113,7 +113,7 @@ export const RegisterPage: React.FC = () => {
               <div className="mt-3 grid gap-4 sm:grid-cols-2">
                 <Input
                   label="Username"
-                  placeholder="e.g., kavindu.perera"
+                  placeholder="e.g., Nadun or nadun123"
                   autoComplete="username"
                   required
                   leftIcon={<User className="h-4 w-4" />}
@@ -133,7 +133,7 @@ export const RegisterPage: React.FC = () => {
                 <Input
                   label="Password"
                   type="password"
-                  placeholder="Min 10 chars, A-z, 0-9, symbol"
+                  placeholder="Min 8 chars, A-z, 0-9, symbol"
                   autoComplete="new-password"
                   required
                   leftIcon={<Lock className="h-4 w-4" />}
@@ -152,8 +152,8 @@ export const RegisterPage: React.FC = () => {
                 />
               </div>
               <p className="mt-1.5 text-[11px] text-slate-500">
-                Password must be at least 10 characters and include uppercase, lowercase, a number, and
-                a special character (e.g., <span className="font-mono">Patient@2026!</span>).
+                Password must be at least 8 characters and include uppercase, lowercase, a number, and
+                a special character (e.g., <span className="font-mono">Care@2026</span>).
               </p>
             </div>
 
