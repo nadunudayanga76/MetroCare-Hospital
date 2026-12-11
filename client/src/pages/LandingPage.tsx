@@ -3,271 +3,262 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   Activity,
+  ArrowLeft,
   ArrowRight,
-  BarChart3,
   BedDouble,
-  BriefcaseMedical,
   Building2,
   CalendarDays,
+  Check,
   CheckCircle2,
-  ClipboardCheck,
-  Database,
+  Clock,
   FileSpreadsheet,
   FlaskConical,
-  KeyRound,
-  Lock,
+  Globe,
+  HeartPulse,
   LogIn,
+  Mail,
+  MapPin,
   Menu,
+  Phone,
   Pill,
+  Quote,
   Receipt,
   ShieldCheck,
   Stethoscope,
-  UserCog,
+  UserCheck,
   Users,
   X
 } from 'lucide-react';
 import { axiosClient } from '@/api/axiosClient';
 import { API_ENDPOINTS } from '@/api/endpoints';
+import heroDoctorsImg from '@/assets/landing/hero-doctors.jpg';
+import aboutTeamImg from '@/assets/landing/about-team.jpg';
+import caseDiagnosticsImg from '@/assets/landing/case-diagnostics.jpg';
+import caseConsultationImg from '@/assets/landing/case-consultation.jpg';
+import caseRadiologyImg from '@/assets/landing/case-radiology.jpg';
+import doctor1Img from '@/assets/landing/doctor-1.jpg';
+import doctor2Img from '@/assets/landing/doctor-2.jpg';
+import doctor3Img from '@/assets/landing/doctor-3.jpg';
 import { Button } from '@/components/common/Button';
 import { useAuth } from '@/contexts/AuthContext';
 import { ApiSuccessResponse } from '@/types/api.types';
 import { cn } from '@/utils/cn';
 
-interface ReadyPayload {
-  status: string;
+interface PublicOverviewPayload {
+  hospitalName: string;
   database?: {
     connected: boolean;
     latencyMs?: number;
   };
+  stats: {
+    departmentsCount: number;
+    doctorsCount: number;
+    wardsCount: number;
+    totalBeds: number;
+    availableBeds: number;
+    labTestsCount: number;
+  };
+  departments: Array<{
+    _id: string;
+    code: string;
+    name: string;
+    description?: string;
+    location?: string;
+  }>;
+  doctors: Array<{
+    id: string;
+    doctorCode: string;
+    fullName: string;
+    specialization: string;
+    department: string;
+    experienceYears: number;
+  }>;
 }
 
-const PLATFORM_MODULES = [
+const FEATURED_SERVICES = [
   {
-    icon: Users,
-    title: 'Patient Registry & Documents',
-    description:
-      'Sequential patient IDs (PAT-*), full demographics, emergency contacts, allergy tracking, and magic-byte validated document storage.'
+    icon: BedDouble,
+    accentClass: 'bg-navy-50 text-navy-900',
+    title: 'Emergency & Inpatient Care',
+    points: [
+      '24/7 Admissions & Ward Bed Board',
+      'Atomic Single-Active-Bed Protection',
+      'Structured Nursing Vitals & Care Logs'
+    ]
   },
   {
-    icon: CalendarDays,
-    title: 'Smart Appointment Calendar',
+    icon: FlaskConical,
+    accentClass: 'bg-clinical-50 text-clinical-700',
+    title: 'Diagnostic Laboratory',
+    points: [
+      'STAT, Urgent & Routine Test Orders',
+      'Sample Tracking & Clinical Verification',
+      'Instant Doctor Alerts & Printable Reports'
+    ]
+  },
+  {
+    icon: HeartPulse,
+    accentClass: 'bg-sky-50 text-sky-700',
+    title: 'Clinical EMR & Pharmacy',
+    points: [
+      'Append-Only Versioned Patient EMR',
+      'Expiry-Safe Atomic Prescription Dispensing',
+      'Server-Priced Invoices & Payment Receipts'
+    ]
+  }
+];
+
+const EXTRA_HMS_MODULES = [
+  { icon: Users, name: 'Patient Registry & Secure Documents', desc: 'Unique PAT-* IDs, emergency contacts, and magic-byte validated uploads.' },
+  { icon: CalendarDays, name: 'Conflict-Free Appointment Calendar', desc: 'Real-time open slots with backend double-booking prevention.' },
+  { icon: Stethoscope, name: 'Physician & Schedule Management', desc: 'Weekly clinic rosters, specializations, and authoritative consult fees.' },
+  { icon: Building2, name: 'Department Operations', desc: 'Clinical unit directory, floor mapping, and staffing visibility.' },
+  { icon: Receipt, name: 'Billing & Revenue Cycle', desc: 'Consult, Lab, Pharmacy, and Admission invoicing with partial payments.' },
+  { icon: Pill, name: 'Inventory & Stock Ledger', desc: 'Low-stock alerts, supplier catalog, and immutable stock movements.' },
+  { icon: FileSpreadsheet, name: '7 Role Dashboards & 9 Reports', desc: 'Live MongoDB aggregations with Recharts, CSV, and print/PDF export.' },
+  { icon: ShieldCheck, name: 'Zero-Trust RBAC & Audit Trail', desc: 'Short-lived JWT, rotated HttpOnly cookies, and PHI-redacted audit logs.' }
+];
+
+const CARE_SHOWCASE = [
+  {
+    image: caseDiagnosticsImg,
+    category: 'Clinical Pathology & Lab',
+    title: 'Rapid Diagnostic Sample Verification',
+    aspect: 'aspect-[4/3]'
+  },
+  {
+    image: caseConsultationImg,
+    category: 'Outpatient & Family Medicine',
+    title: 'Compassionate Connected Patient Care',
+    aspect: 'aspect-[4/3]'
+  },
+  {
+    image: caseRadiologyImg,
+    category: 'Cardiology & Imaging',
+    title: 'Precision Multidisciplinary Consultations',
+    aspect: 'aspect-[4/3]'
+  },
+  {
+    image: aboutTeamImg,
+    category: 'Electronic Medical Records',
+    title: 'Real-Time Bedside Clinical Collaboration',
+    aspect: 'aspect-[4/3]'
+  }
+];
+
+const FALLBACK_DOCTORS = [
+  {
+    name: 'Dr. Aarav Patel',
+    specialty: 'Interventional Cardiology',
+    department: 'Cardiology',
+    image: doctor1Img
+  },
+  {
+    name: 'Dr. Elena Brooks',
+    specialty: 'Internal Medicine',
+    department: 'Internal Medicine',
+    image: doctor2Img
+  },
+  {
+    name: 'Dr. Kenji Takahashi',
+    specialty: 'Clinical Diagnostics',
+    department: 'Clinical Diagnostics',
+    image: doctor3Img
+  }
+];
+
+const TEAM_FEEDBACKS = [
+  {
+    quote:
+      'Having real-time appointment conflict checks, append-only EMR history, and instant verified lab notifications inside one workspace has transformed how our physicians deliver patient care.',
+    author: 'Dr. Aarav Patel',
+    role: 'Senior Interventional Cardiologist',
+    avatar: doctor1Img
+  },
+  {
+    quote:
+      'Our laboratory technicians track every sample from collection to verification without paper slips, and doctors are alerted the moment critical diagnostic ranges are signed off.',
+    author: 'Daniel Okafor',
+    role: 'Lead Clinical Lab Scientist',
+    avatar: doctor3Img
+  },
+  {
+    quote:
+      'Server-priced invoicing automatically pulls consultations, lab tests, dispensed medicines, and ward stays so our billing desk issues accurate receipts with zero manual discrepancies.',
+    author: 'Dr. Elena Brooks',
+    role: 'Internal Medicine Department Lead',
+    avatar: doctor2Img
+  }
+];
+
+const CARE_PROCESS_STEPS = [
+  {
+    icon: UserCheck,
+    title: 'Patient Intake & Registration',
     description:
-      'Real-time physician slot calculation, backend overlap prevention, rescheduling, and a 7-stage clinical check-in workflow.'
+      'Front desk registers the patient with an automated unique PAT-* identifier, demographics, emergency contacts, and verified documents.'
+  },
+  {
+    icon: Stethoscope,
+    title: 'Choose Specialist & Open Slot',
+    description:
+      'Browse hospital departments and active physician schedules to reserve a conflict-validated consultation slot in real time.'
   },
   {
     icon: FileSpreadsheet,
-    title: 'Electronic Medical Records',
+    title: 'Consultation, EMR & Lab Verification',
     description:
-      'Structured consultations, ICD-ready diagnoses, nursing observations, and append-only versioned clinical amendments.'
-  },
-  {
-    icon: FlaskConical,
-    title: 'Clinical Laboratory Workbench',
-    description:
-      'Doctor test orders, specimen collection tracking, result entry, verification sign-off, doctor notifications, and printable lab reports.'
-  },
-  {
-    icon: Pill,
-    title: 'Pharmacy & Inventory Control',
-    description:
-      'Batch and expiry monitoring, low-stock alerts, immutable stock ledgers, and transactional prescription dispensing.'
+      'Physicians record diagnoses, order lab diagnostics, review verified lab reports, and issue structured digital prescriptions.'
   },
   {
     icon: Receipt,
-    title: 'Server-Priced Billing & Receipts',
+    title: 'Pharmacy Dispensing & Audited Billing',
     description:
-      'Authoritative charge aggregation across consultations, labs, pharmacy, and admissions with partial payments, refunds, and receipts.'
-  },
-  {
-    icon: BedDouble,
-    title: 'Inpatient Wards & Bed Board',
-    description:
-      'Live ward occupancy board, outpatient triage visits, atomic single-active-bed allocation, transfers, and discharge summaries.'
-  },
-  {
-    icon: Stethoscope,
-    title: 'Physician & Schedule Portal',
-    description:
-      'Medical licensing, department linkage, consultation fee authority, and customizable weekly clinic availability blocks.'
-  },
-  {
-    icon: Building2,
-    title: 'Department Operations',
-    description:
-      'Hospital clinical unit hierarchy, floor and extension directory, head-of-department assignments, and staffing visibility.'
-  },
-  {
-    icon: BriefcaseMedical,
-    title: 'Staff, Attendance & Leaves',
-    description:
-      'Hospital employee directory, unique daily attendance logging, leave submission workflows, and administrator approval notifications.'
-  },
-  {
-    icon: BarChart3,
-    title: 'Role Dashboards & 9 Reports',
-    description:
-      'Live MongoDB-aggregated KPIs tailored to all 7 roles plus 9 filtered analytical reports with CSV and print/PDF export.'
-  },
-  {
-    icon: ShieldCheck,
-    title: 'RBAC Governance & Audit Trail',
-    description:
-      'Fine-grained backend permission enforcement, object-level patient scoping, and immutable PHI-redacted security audit logs.'
+      'Pharmacists dispense non-expired inventory atomically while accountants generate server-priced invoices and payment receipts.'
   }
 ];
 
-const HOSPITAL_ROLES = [
+const HOSPITAL_INSIGHTS = [
   {
-    id: 'ADMIN',
-    name: 'Administrator',
-    icon: UserCog,
-    tagline: 'Hospital-wide governance, analytics, RBAC, and compliance oversight.',
-    capabilities: [
-      'Provision and manage staff user accounts across all 7 roles',
-      'Customize granular role permissions with anti-escalation safeguards',
-      'Monitor executive hospital KPIs, revenue trends, and all 9 analytical reports',
-      'Inspect immutable security, clinical, and financial audit logs'
-    ]
+    image: caseRadiologyImg,
+    badge: 'Clinical EMR',
+    author: 'Medical Board',
+    category: 'Patient Safety',
+    title: 'Append-Only Clinical Records for Safer Care',
+    summary:
+      'Finalized consultations preserve complete versioned amendment histories so care teams always see accurate clinical context.'
   },
   {
-    id: 'DOCTOR',
-    name: 'Doctor',
-    icon: Stethoscope,
-    tagline: 'Focused clinical workspace for consultations, EMR, diagnostics, and prescriptions.',
-    capabilities: [
-      'Review personal appointment queue and manage weekly clinic availability',
-      'Author diagnoses, treatment plans, and versioned append-only EMR amendments',
-      'Order laboratory tests and receive instant alerts when results are verified',
-      'Issue structured prescriptions routed directly to the pharmacy queue'
-    ]
+    image: caseDiagnosticsImg,
+    badge: 'Lab & Pharmacy',
+    author: 'Operations Team',
+    category: 'Automation',
+    title: 'Real-Time Lab Verification & Expiry Control',
+    summary:
+      'Automated doctor alerts on verified lab results paired with strict pharmacy stock and expiry safeguards protect every patient.'
   },
   {
-    id: 'NURSE',
-    name: 'Nurse',
-    icon: Activity,
-    tagline: 'Bedside inpatient coordination, vitals tracking, and nursing care records.',
-    capabilities: [
-      'Monitor active inpatient roster and real-time ward bed occupancy',
-      'Record structured vital signs, clinical observations, and care actions',
-      'Track medication administration and review authorized care plans',
-      'Coordinate smoothly with admitting physicians across inpatient shifts'
-    ]
-  },
-  {
-    id: 'RECEPTIONIST',
-    name: 'Receptionist',
-    icon: CalendarDays,
-    tagline: 'High-efficiency front desk for patient intake, bookings, and admissions.',
-    capabilities: [
-      'Register patients with automatic unique IDs and verified identity documents',
-      'Book, reschedule, confirm, and check in conflict-free appointments',
-      'Coordinate outpatient triage visits and inpatient bed admissions/discharges',
-      'Strictly isolated from sensitive clinical diagnoses and EMR narratives'
-    ]
-  },
-  {
-    id: 'LAB_STAFF',
-    name: 'Laboratory Staff',
-    icon: FlaskConical,
-    tagline: 'End-to-end diagnostic workflow from specimen intake to verified reporting.',
-    capabilities: [
-      'Process prioritized STAT, Urgent, and Routine diagnostic test queues',
-      'Track sample collection IDs (SMP-*) and specimen processing milestones',
-      'Enter structured parameter values with Normal/Low/High/Critical flags',
-      'Verify results to notify ordering doctors and print clinical lab reports'
-    ]
-  },
-  {
-    id: 'PHARMACIST',
-    name: 'Pharmacist',
-    icon: Pill,
-    tagline: 'Safe medication dispensing backed by atomic inventory and expiry controls.',
-    capabilities: [
-      'Dispense pending prescriptions with automatic stock & expiry validation',
-      'Prevent dispensing expired batches or exceeding available inventory',
-      'Track every restock, adjustment, and dispense in an immutable stock ledger',
-      'Monitor proactive low-stock and expiring-soon pharmacy watchlists'
-    ]
-  },
-  {
-    id: 'ACCOUNTANT',
-    name: 'Accountant',
-    icon: Receipt,
-    tagline: 'Audited revenue cycle management with zero client-side price tampering.',
-    capabilities: [
-      'Pull unbilled consultations, lab orders, dispensed meds, and bed stays',
-      'Generate server-priced invoices with tax, authorized discounts, and totals',
-      'Record Cash, Card, and Bank Transfer full/partial payments and refunds',
-      'Print official receipts (RCP-*) and export financial revenue reports'
-    ]
-  }
-];
-
-const WORKFLOW_STEPS = [
-  {
-    step: '01',
-    title: 'Intake & Booking',
-    detail: 'Reception registers patient and reserves a conflict-checked physician slot.'
-  },
-  {
-    step: '02',
-    title: 'Clinical EMR',
-    detail: 'Doctor records vitals, diagnosis, treatment plan, and versioned clinical notes.'
-  },
-  {
-    step: '03',
-    title: 'Lab Diagnostics',
-    detail: 'Lab collects sample, enters parameters, verifies results, and alerts the doctor.'
-  },
-  {
-    step: '04',
-    title: 'Safe Pharmacy',
-    detail: 'Pharmacist dispenses non-expired stock with atomic inventory deduction.'
-  },
-  {
-    step: '05',
-    title: 'Billing & Analytics',
-    detail: 'Accountant issues server-priced invoice, records payment, and updates live KPIs.'
-  }
-];
-
-const SECURITY_CONTROLS = [
-  {
-    icon: KeyRound,
-    title: 'Short-Lived JWT + Rotated Cookies',
-    detail:
-      'Access tokens remain strictly in memory while HttpOnly refresh cookies rotate on every request with reuse-attack family revocation.'
-  },
-  {
-    icon: Lock,
-    title: 'Zero-Trust Backend RBAC',
-    detail:
-      'Every protected `/api/v1` endpoint verifies JWT authenticity, granular `resource:action` permissions, and object-level clinical scope.'
-  },
-  {
-    icon: ClipboardCheck,
-    title: 'Append-Only Clinical Integrity',
-    detail:
-      'Finalized EMR consultations cannot be silently overwritten; updates append audited versioned clinical amendments.'
-  },
-  {
-    icon: Database,
-    title: 'MongoDB Atlas ACID Safeguards',
-    detail:
-      'Multi-document transactions and partial unique indexes protect bed occupancy, stock levels, and payment reconciliation.'
+    image: caseConsultationImg,
+    badge: '7-Role RBAC',
+    author: 'Administration',
+    category: 'Security',
+    title: 'Role-Scoped Access Across Every Department',
+    summary:
+      'Dedicated workspaces for Doctors, Nurses, Receptionists, Lab Staff, Pharmacists, Accountants, and Administrators.'
   }
 ];
 
 export const LandingPage: React.FC = () => {
   const { isAuthenticated, user } = useAuth();
-  const [activeRoleId, setActiveRoleId] = useState<string>('ADMIN');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showAllModules, setShowAllModules] = useState(false);
+  const [feedbackIdx, setFeedbackIdx] = useState(0);
 
-  const healthQuery = useQuery({
-    queryKey: ['landing-system-ready'],
+  const overviewQuery = useQuery({
+    queryKey: ['public-hospital-overview'],
     queryFn: async () => {
-      const res = await axiosClient.get<ApiSuccessResponse<ReadyPayload>>(
-        API_ENDPOINTS.HEALTH_READY
+      const res = await axiosClient.get<ApiSuccessResponse<PublicOverviewPayload>>(
+        API_ENDPOINTS.PUBLIC_OVERVIEW
       );
       return res.data.data;
     },
@@ -275,77 +266,99 @@ export const LandingPage: React.FC = () => {
     staleTime: 60_000
   });
 
-  const activeRole =
-    HOSPITAL_ROLES.find((r) => r.id === activeRoleId) ?? HOSPITAL_ROLES[0];
-  const ActiveRoleIcon = activeRole.icon;
-
-  const isSystemOnline = healthQuery.data?.database?.connected === true;
-  const dbLatency = healthQuery.data?.database?.latencyMs;
+  const overview = overviewQuery.data;
+  const hospitalName = overview?.hospitalName || 'MetroCare General Hospital';
+  const isOnline = overview?.database?.connected === true;
   const apiDocsUrl = `${(import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')}/docs`;
 
+  // Merge live MongoDB Atlas specialist names with studio portraits seamlessly
+  const specialistCards = FALLBACK_DOCTORS.map((fallback, idx) => {
+    const liveDoc = overview?.doctors?.[idx];
+    if (liveDoc) {
+      return {
+        name: liveDoc.fullName,
+        specialty: liveDoc.specialization,
+        department: liveDoc.department,
+        image: fallback.image
+      };
+    }
+    return fallback;
+  });
+
+  const currentFeedback = TEAM_FEEDBACKS[feedbackIdx];
+
+  const handlePrevFeedback = () =>
+    setFeedbackIdx((i) => (i === 0 ? TEAM_FEEDBACKS.length - 1 : i - 1));
+  const handleNextFeedback = () =>
+    setFeedbackIdx((i) => (i === TEAM_FEEDBACKS.length - 1 ? 0 : i + 1));
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+    <div id="home" className="min-h-screen bg-white text-slate-900">
+      {/* Clean Minimal Top Navigation (matching reference layout in Navy + Medical Teal theme) */}
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex h-18 max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
           <Link to="/" className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-900 text-white shadow-sm">
               <Activity className="h-5 w-5 text-clinical-200" />
             </div>
             <div>
-              <p className="font-display text-base font-bold leading-tight text-navy-900">
-                MetroCare HMS
+              <p className="font-display text-lg font-extrabold leading-none text-navy-900">
+                MetroCare <span className="text-clinical-600">HMS</span>
               </p>
-              <p className="text-[11px] font-medium text-slate-500">
-                Enterprise Clinical Platform
+              <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Hospital Management System
               </p>
             </div>
           </Link>
 
           <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex">
-            <a href="#modules" className="transition-colors hover:text-navy-900">
-              Platform Modules
+            <a href="#home" className="transition-colors hover:text-navy-900">
+              Home
             </a>
-            <a href="#roles" className="transition-colors hover:text-navy-900">
-              Clinical Roles
+            <a href="#services" className="transition-colors hover:text-navy-900">
+              Services
             </a>
-            <a href="#workflow" className="transition-colors hover:text-navy-900">
-              Care Workflow
+            <a href="#about" className="transition-colors hover:text-navy-900">
+              About Us
             </a>
-            <a href="#security" className="transition-colors hover:text-navy-900">
-              Security & RBAC
+            <a href="#doctors" className="transition-colors hover:text-navy-900">
+              Doctors
+            </a>
+            <a href="#process" className="transition-colors hover:text-navy-900">
+              Process
+            </a>
+            <a href="#updates" className="transition-colors hover:text-navy-900">
+              Insights
             </a>
           </nav>
 
           <div className="hidden items-center gap-3 md:flex">
-            <div
+            <span
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium',
-                isSystemOnline
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                  : 'border-slate-200 bg-slate-100 text-slate-600'
+                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold',
+                isOnline
+                  ? 'border-clinical-200 bg-clinical-50 text-clinical-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-500'
               )}
             >
               <span
                 className={cn(
                   'h-1.5 w-1.5 rounded-full',
-                  isSystemOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                  isOnline ? 'bg-clinical-600' : 'bg-slate-400'
                 )}
               />
-              <span>{isSystemOnline ? 'System Operational' : 'Connecting...'}</span>
-            </div>
+              {isOnline ? 'Portal Online' : 'HMS Portal'}
+            </span>
 
-            {isAuthenticated && user ? (
-              <Link to="/dashboard">
-                <Button variant="clinical" rightIcon={<ArrowRight className="h-4 w-4" />}>
-                  Open {user.roleName} Portal
-                </Button>
-              </Link>
-            ) : (
-              <Link to="/login">
-                <Button leftIcon={<LogIn className="h-4 w-4" />}>Staff Portal Login</Button>
-              </Link>
-            )}
+            <Link to={isAuthenticated ? '/dashboard' : '/login'}>
+              <Button
+                variant="primary"
+                className="rounded-full px-5"
+                leftIcon={<LogIn className="h-4 w-4" />}
+              >
+                {isAuthenticated && user ? `${user.roleName} Portal` : 'Staff Portal Login'}
+              </Button>
+            </Link>
           </div>
 
           <button
@@ -358,413 +371,604 @@ export const LandingPage: React.FC = () => {
           </button>
         </div>
 
-        {/* Mobile Nav Drawer */}
         {mobileMenuOpen && (
           <div className="border-t border-slate-200 bg-white px-4 py-4 md:hidden">
             <div className="flex flex-col space-y-3 text-sm font-medium text-slate-700">
-              <a href="#modules" onClick={() => setMobileMenuOpen(false)}>
-                Platform Modules
-              </a>
-              <a href="#roles" onClick={() => setMobileMenuOpen(false)}>
-                Clinical Roles
-              </a>
-              <a href="#workflow" onClick={() => setMobileMenuOpen(false)}>
-                Care Workflow
-              </a>
-              <a href="#security" onClick={() => setMobileMenuOpen(false)}>
-                Security & RBAC
-              </a>
-              <div className="pt-2">
-                <Link
-                  to={isAuthenticated ? '/dashboard' : '/login'}
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  <Button className="w-full" leftIcon={<LogIn className="h-4 w-4" />}>
-                    {isAuthenticated ? 'Go to Dashboard' : 'Staff Portal Login'}
-                  </Button>
-                </Link>
-              </div>
+              <a href="#home" onClick={() => setMobileMenuOpen(false)}>Home</a>
+              <a href="#services" onClick={() => setMobileMenuOpen(false)}>Services</a>
+              <a href="#about" onClick={() => setMobileMenuOpen(false)}>About Us</a>
+              <a href="#doctors" onClick={() => setMobileMenuOpen(false)}>Doctors</a>
+              <a href="#process" onClick={() => setMobileMenuOpen(false)}>Process</a>
+              <Link
+                to={isAuthenticated ? '/dashboard' : '/login'}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <Button className="mt-2 w-full rounded-full" leftIcon={<LogIn className="h-4 w-4" />}>
+                  {isAuthenticated ? 'Open Dashboard' : 'Staff Portal Login'}
+                </Button>
+              </Link>
             </div>
           </div>
         )}
       </header>
 
-      {/* Executive Hero Section */}
-      <section className="relative overflow-hidden border-b border-slate-200 bg-white">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-gradient-to-b from-navy-50/70 to-transparent"
-        />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-24">
-          <div className="lg:col-span-6">
-            <div className="inline-flex items-center gap-2 rounded-full border border-clinical-200 bg-clinical-50 px-3 py-1 text-xs font-semibold text-clinical-700">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>Role-Based Enterprise Hospital Management Platform</span>
-            </div>
+      {/* SECTION 1: Centered Editorial Hero with Studio Medical Team Portrait */}
+      <section className="relative overflow-hidden bg-gradient-to-b from-navy-50/75 via-slate-50/60 to-white pt-12 sm:pt-16">
+        <div className="mx-auto max-w-6xl px-4 text-center sm:px-6 lg:px-8">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-clinical-700">
+            BEST HOSPITAL MANAGEMENT EXPERIENCE
+          </p>
+          <h1 className="mx-auto mt-3 max-w-3xl font-display text-4xl font-extrabold leading-[1.12] tracking-tight text-navy-900 sm:text-5xl lg:text-[54px]">
+            Providing Top-Level Connected{' '}
+            <span className="text-clinical-600">Hospital Care</span>
+          </h1>
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
+            {hospitalName} unifies patient registration, specialist scheduling, electronic medical
+            records, clinical laboratories, pharmacy inventory, and audited billing in one secure
+            platform.
+          </p>
 
-            <h1 className="mt-5 font-display text-4xl font-extrabold leading-[1.12] tracking-tight text-navy-900 sm:text-5xl">
-              Unified hospital operations, built for{' '}
-              <span className="text-clinical-600">clinical precision.</span>
-            </h1>
-
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
-              Centralize patient intake, conflict-free scheduling, versioned electronic medical
-              records, diagnostic laboratory workflows, atomic pharmacy dispensing, and audited
-              billing inside one secure multi-role platform.
-            </p>
-
-            <div className="mt-8 flex flex-wrap items-center gap-3.5">
-              <Link to={isAuthenticated ? '/dashboard' : '/login'}>
-                <Button size="lg" rightIcon={<ArrowRight className="h-4 w-4" />}>
-                  {isAuthenticated ? 'Launch Your Dashboard' : 'Sign In to Staff Portal'}
-                </Button>
-              </Link>
-              <a href="#modules">
-                <Button variant="outline" size="lg">
-                  Explore 12 Modules
-                </Button>
-              </a>
-            </div>
-
-            {/* Key Platform Metrics Strip */}
-            <div className="mt-10 grid grid-cols-3 gap-4 border-t border-slate-200 pt-6">
-              <div>
-                <p className="font-display text-2xl font-bold text-navy-900 tabular-nums">7</p>
-                <p className="text-xs font-medium text-slate-500">Tailored Role Workspaces</p>
-              </div>
-              <div>
-                <p className="font-display text-2xl font-bold text-navy-900 tabular-nums">12</p>
-                <p className="text-xs font-medium text-slate-500">Integrated HMS Modules</p>
-              </div>
-              <div>
-                <p className="font-display text-2xl font-bold text-navy-900 tabular-nums">32</p>
-                <p className="text-xs font-medium text-slate-500">Normalized Atlas Collections</p>
-              </div>
-            </div>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            <Link to={isAuthenticated ? '/dashboard' : '/login'}>
+              <Button
+                size="lg"
+                className="rounded-full px-7"
+                rightIcon={<ArrowRight className="h-4 w-4" />}
+              >
+                {isAuthenticated ? 'Launch Clinical Dashboard' : 'Access Staff Portal'}
+              </Button>
+            </Link>
+            <a href="#services">
+              <Button variant="outline" size="lg" className="rounded-full px-6">
+                Explore Hospital Services
+              </Button>
+            </a>
           </div>
 
-          {/* Right Column: Commercial Clinical Command Center Visual */}
-          <div className="lg:col-span-6">
-            <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-navy-900 p-5 text-white shadow-modal sm:p-6">
-              <div className="flex items-center justify-between border-b border-navy-800 pb-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-clinical-600 text-white">
-                    <Activity className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="font-display text-sm font-bold text-white">
-                      MetroCare Command Console
-                    </p>
-                    <p className="text-[11px] text-navy-200">
-                      Live Telemetry & Clinical Readiness
-                    </p>
-                  </div>
-                </div>
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
-                    isSystemOnline
-                      ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/30'
-                      : 'bg-amber-500/15 text-amber-200 ring-1 ring-amber-400/30'
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'h-1.5 w-1.5 rounded-full',
-                      isSystemOnline ? 'bg-emerald-400' : 'bg-amber-300'
-                    )}
-                  />
-                  {isSystemOnline ? 'MongoDB Atlas Ready' : 'Checking Cluster'}
-                </span>
-              </div>
-
-              <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-navy-700/80 bg-navy-800/70 p-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-navy-200">
-                    Database Connection
-                  </p>
-                  <p className="mt-1.5 font-display text-lg font-bold text-white">
-                    {isSystemOnline ? 'Connected (TLS)' : 'Standby'}
-                  </p>
-                  <p className="mt-1 text-xs text-clinical-200 tabular-nums">
-                    {dbLatency !== undefined ? `Atlas Ping: ${dbLatency} ms` : 'Cloud Replica Set'}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-navy-700/80 bg-navy-800/70 p-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-navy-200">
-                    Access Architecture
-                  </p>
-                  <p className="mt-1.5 font-display text-lg font-bold text-white">
-                    Zero-Trust RBAC
-                  </p>
-                  <p className="mt-1 text-xs text-clinical-200">
-                    JWT + Rotated HttpOnly + CSRF
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-4 space-y-2.5 rounded-xl border border-navy-700/80 bg-navy-950/50 p-4 text-xs">
-                <p className="font-semibold uppercase tracking-wider text-navy-200">
-                  Enforced Clinical & Financial Safeguards
-                </p>
-                {[
-                  'Conflict-free physician & patient appointment validation',
-                  'Partial-unique database lock preventing double bed allocation',
-                  'Append-only versioned EMR amendments & PHI log redaction',
-                  'Atomic pharmacy dispensing with expiry & stock protection',
-                  '100% server-authoritative invoice calculation & receipt ledger'
-                ].map((item) => (
-                  <div key={item} className="flex items-start gap-2 text-slate-200">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-clinical-400" />
-                    <span>{item}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-navy-800 pt-4">
-                <a
-                  href={apiDocsUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs font-medium text-clinical-200 hover:text-white hover:underline"
-                >
-                  OpenAPI / Swagger Docs →
-                </a>
-                <Link to={isAuthenticated ? '/dashboard' : '/login'}>
-                  <Button variant="clinical" size="sm" rightIcon={<ArrowRight className="h-3.5 w-3.5" />}>
-                    {isAuthenticated ? 'Continue Session' : 'Staff Sign In'}
-                  </Button>
-                </Link>
-              </div>
+          {/* Framed Editorial Hero Portrait */}
+          <div className="relative mx-auto mt-10 max-w-4xl">
+            <div className="overflow-hidden rounded-t-3xl border border-b-0 border-slate-200/80 bg-white shadow-modal">
+              <img
+                src={heroDoctorsImg}
+                alt="MetroCare General Hospital specialist physicians"
+                className="h-[260px] w-full object-cover object-top sm:h-[360px] lg:h-[420px]"
+              />
             </div>
+          </div>
+        </div>
+
+        {/* Full-Width Navy & Teal Contact / Status Ribbon (matching reference banner strip) */}
+        <div className="bg-navy-900 text-white">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-8 gap-y-2.5 px-4 py-3.5 text-xs font-medium sm:text-sm">
+            <span className="inline-flex items-center gap-2">
+              <Phone className="h-4 w-4 text-clinical-400" />
+              <span>24/7 Emergency Desk: +1 (800) 555-0199</span>
+            </span>
+            <span className="hidden text-navy-500 sm:inline">•</span>
+            <span className="inline-flex items-center gap-2">
+              <Mail className="h-4 w-4 text-clinical-400" />
+              <span>Email: care@metrocare.hms</span>
+            </span>
+            <span className="hidden text-navy-500 md:inline">•</span>
+            <span className="inline-flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-clinical-400" />
+              <span>
+                {overview
+                  ? `${overview.stats.departmentsCount} Clinical Departments • ${overview.stats.totalBeds} Ward Beds (${overview.stats.availableBeds} Available)`
+                  : '7 Role-Based Clinical & Administrative Portals'}
+              </span>
+            </span>
           </div>
         </div>
       </section>
 
-      {/* 12 Integrated Hospital Modules Section */}
-      <section id="modules" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-        <div className="max-w-2xl">
-          <p className="text-xs font-bold uppercase tracking-wider text-clinical-700">
-            Complete Clinical & Administrative Suite
-          </p>
-          <h2 className="mt-2 font-display text-3xl font-bold text-navy-900">
-            Twelve interconnected modules. Zero disconnected silos.
-          </h2>
-          <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-            Every workflow connects directly to live MongoDB Atlas collections with strict server
-            validation, real-time notifications, and role-scoped authorization.
-          </p>
+      {/* SECTION 2: Services We Provide (3-Card Grid + Expandable Full 12 Modules) */}
+      <section id="services" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-200 bg-clinical-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-clinical-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-clinical-600" />
+              Our Services
+            </span>
+            <h2 className="mt-3 font-display text-3xl font-bold text-navy-900 sm:text-4xl">
+              Services We Provide
+            </h2>
+          </div>
+
+          <Button
+            variant="outline"
+            onClick={() => setShowAllModules((prev) => !prev)}
+            className="border-navy-200 text-navy-900 hover:bg-navy-50"
+          >
+            {showAllModules ? 'Show Core Services' : 'View All 12 HMS Modules'}
+          </Button>
         </div>
 
-        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {PLATFORM_MODULES.map((mod) => {
-            const Icon = mod.icon;
+        <div className="mt-9 grid gap-6 md:grid-cols-3">
+          {FEATURED_SERVICES.map((svc) => {
+            const Icon = svc.icon;
             return (
               <div
-                key={mod.title}
-                className="group rounded-xl border border-slate-200/90 bg-white p-5 shadow-card transition-all hover:border-clinical-200 hover:shadow-card-hover"
+                key={svc.title}
+                className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-card transition-all hover:border-clinical-300 hover:shadow-card-hover"
               >
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-navy-50 text-navy-900 transition-colors group-hover:bg-clinical-50 group-hover:text-clinical-700">
-                  <Icon className="h-5 w-5" />
-                </div>
-                <h3 className="mt-4 text-base font-semibold text-navy-900">{mod.title}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{mod.description}</p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Interactive 7-Role Workspace Explorer */}
-      <section id="roles" className="border-y border-slate-200 bg-white py-16 lg:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-wider text-clinical-700">
-              Role-Based Access Control (RBAC)
-            </p>
-            <h2 className="mt-2 font-display text-3xl font-bold text-navy-900">
-              Purpose-built workspaces for every hospital team
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-              Select a role below to inspect its dedicated dashboard scope and backend-enforced
-              clinical permissions.
-            </p>
-          </div>
-
-          <div className="mt-10 grid gap-6 lg:grid-cols-12">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:col-span-4 lg:grid-cols-1">
-              {HOSPITAL_ROLES.map((role) => {
-                const Icon = role.icon;
-                const isActive = role.id === activeRole.id;
-                return (
-                  <button
-                    key={role.id}
-                    type="button"
-                    onClick={() => setActiveRoleId(role.id)}
+                <div>
+                  <div
                     className={cn(
-                      'flex items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm font-semibold transition-all',
-                      isActive
-                        ? 'border-navy-900 bg-navy-900 text-white shadow-sm'
-                        : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:border-slate-300 hover:bg-slate-100'
+                      'flex h-12 w-12 items-center justify-center rounded-xl',
+                      svc.accentClass
                     )}
                   >
-                    <Icon
-                      className={cn(
-                        'h-4 w-4 shrink-0',
-                        isActive ? 'text-clinical-200' : 'text-slate-500'
-                      )}
-                    />
-                    <span className="truncate">{role.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="lg:col-span-8">
-              <div className="flex h-full flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-6 sm:p-8">
-                <div>
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-clinical-600 text-white shadow-sm">
-                      <ActiveRoleIcon className="h-6 w-6" />
-                    </div>
-                    <div>
-                      <span className="font-mono text-xs font-semibold uppercase tracking-wider text-clinical-700">
-                        ROLE: {activeRole.id}
-                      </span>
-                      <h3 className="font-display text-2xl font-bold text-navy-900">
-                        {activeRole.name} Workspace
-                      </h3>
-                    </div>
+                    <Icon className="h-6 w-6" />
                   </div>
+                  <h3 className="mt-5 font-display text-xl font-bold text-navy-900">
+                    {svc.title}
+                  </h3>
 
-                  <p className="mt-4 text-sm leading-relaxed text-slate-600 sm:text-base">
-                    {activeRole.tagline}
-                  </p>
-
-                  <ul className="mt-6 space-y-3">
-                    {activeRole.capabilities.map((cap) => (
-                      <li
-                        key={cap}
-                        className="flex items-start gap-2.5 rounded-lg border border-slate-200/80 bg-white px-4 py-3 text-sm text-slate-800 shadow-sm"
-                      >
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-clinical-600" />
-                        <span>{cap}</span>
+                  <ul className="mt-4 space-y-2.5 border-t border-slate-100 pt-4 text-sm text-slate-600">
+                    {svc.points.map((point) => (
+                      <li key={point} className="flex items-center justify-between gap-2">
+                        <span>{point}</span>
+                        <Check className="h-4 w-4 shrink-0 text-clinical-600" />
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5">
-                  <p className="text-xs text-slate-500">
-                    Sidebar navigation and every API endpoint dynamically enforce this role&apos;s
-                    permission matrix.
-                  </p>
-                  <Link to={isAuthenticated ? '/dashboard' : '/login'}>
-                    <Button variant="clinical" rightIcon={<ArrowRight className="h-4 w-4" />}>
-                      Sign In as {activeRole.name}
-                    </Button>
-                  </Link>
+                <Link
+                  to={isAuthenticated ? '/dashboard' : '/login'}
+                  className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-navy-900 transition-colors hover:text-clinical-700"
+                >
+                  <span>Explore Portal</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Expandable Full HMS Module Directory */}
+        {showAllModules && (
+          <div className="mt-6 grid gap-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-6 sm:grid-cols-2 lg:grid-cols-4">
+            {EXTRA_HMS_MODULES.map((m) => {
+              const Icon = m.icon;
+              return (
+                <div key={m.name} className="rounded-xl border border-slate-200 bg-white p-4">
+                  <div className="flex items-center gap-2.5">
+                    <Icon className="h-4 w-4 text-clinical-600" />
+                    <h4 className="text-sm font-bold text-navy-900">{m.name}</h4>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{m.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* SECTION 3: About Us — Split Editorial Photo + Floating Metric Card */}
+      <section id="about" className="bg-slate-50/90 py-16 lg:py-22">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
+          <div className="relative lg:col-span-6">
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-card">
+              <img
+                src={aboutTeamImg}
+                alt="MetroCare physician and nurse reviewing clinical records"
+                className="aspect-[4/3] w-full rounded-xl object-cover"
+              />
+            </div>
+
+            {/* Floating Clinical Stat Badge (matching sample top-left badge) */}
+            <div className="absolute left-5 top-5 rounded-xl border border-slate-200/90 bg-white/95 px-4 py-3 shadow-modal backdrop-blur">
+              <div className="flex items-center gap-3">
+                <span className="font-display text-3xl font-extrabold text-clinical-600 tabular-nums">
+                  24/7
+                </span>
+                <div className="text-xs font-semibold leading-tight text-navy-900">
+                  <p>Clinical</p>
+                  <p className="text-slate-500">Operations</p>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-200 bg-white px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-clinical-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-clinical-600" />
+              About MetroCare HMS
+            </span>
+
+            <h2 className="mt-3 font-display text-3xl font-bold leading-tight text-navy-900 sm:text-4xl">
+              Precision Technology for Modern Patient Care
+            </h2>
+
+            <p className="mt-4 text-sm leading-relaxed text-slate-600 sm:text-base">
+              Built on an enterprise MERN and TypeScript architecture backed by MongoDB Atlas,
+              MetroCare HMS empowers doctors, nurses, lab scientists, pharmacists, receptionists,
+              and accountants with real-time clinical visibility and strict role-based security.
+            </p>
+
+            <ul className="mt-6 space-y-3 text-sm font-medium text-slate-700">
+              <li className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-clinical-600" />
+                <span>Outpatient Specialist Clinics: Monday – Friday, 8:00 AM – 8:00 PM</span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-clinical-600" />
+                <span>Clinical Diagnostics & Pharmacy: Daily, 6:00 AM – 10:00 PM</span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-clinical-600" />
+                <span>Emergency Ward, ICU & Inpatient Admissions: Open 24 Hours / 7 Days</span>
+              </li>
+            </ul>
+
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <Link to={isAuthenticated ? '/dashboard' : '/login'}>
+                <Button variant="clinical" size="lg">
+                  {isAuthenticated ? 'Enter Workspace' : 'Staff Portal Login'}
+                </Button>
+              </Link>
+              <a
+                href={apiDocsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-sm font-semibold text-navy-800 hover:text-clinical-700 hover:underline"
+              >
+                View OpenAPI Spec →
+              </a>
             </div>
           </div>
         </div>
       </section>
 
-      {/* End-to-End Care Workflow */}
-      <section id="workflow" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+      {/* SECTION 4: Specialized Hospital Care (2x2 Editorial Photo Grid — matching "Our Recent Cases") */}
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
         <div className="text-center">
-          <p className="text-xs font-bold uppercase tracking-wider text-clinical-700">
-            Seamless Patient Lifecycle
-          </p>
-          <h2 className="mt-2 font-display text-3xl font-bold text-navy-900">
-            From registration to reconciled billing in one unified flow
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-200 bg-clinical-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-clinical-700">
+            <span className="h-1.5 w-1.5 rounded-full bg-clinical-600" />
+            Clinical Excellence
+          </span>
+          <h2 className="mt-3 font-display text-3xl font-bold text-navy-900 sm:text-4xl">
+            Integrated Care Across Every Department
           </h2>
         </div>
 
-        <div className="mt-10 grid gap-4 md:grid-cols-5">
-          {WORKFLOW_STEPS.map((item) => (
-            <div
-              key={item.step}
-              className="rounded-xl border border-slate-200 bg-white p-5 shadow-card"
-            >
-              <span className="inline-flex rounded-md bg-clinical-50 px-2.5 py-1 font-mono text-xs font-bold text-clinical-700">
-                STEP {item.step}
-              </span>
-              <h3 className="mt-3 text-base font-bold text-navy-900">{item.title}</h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{item.detail}</p>
+        <div className="mt-10 grid gap-7 sm:grid-cols-2">
+          {CARE_SHOWCASE.map((item) => (
+            <div key={item.title} className="group">
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-card">
+                <img
+                  src={item.image}
+                  alt={item.title}
+                  className={cn(
+                    item.aspect,
+                    'w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]'
+                  )}
+                />
+              </div>
+              <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-clinical-700">
+                {item.category}
+              </p>
+              <h3 className="mt-1 font-display text-lg font-bold text-navy-900">{item.title}</h3>
             </div>
           ))}
         </div>
       </section>
 
-      {/* Enterprise Security Band */}
-      <section id="security" className="bg-navy-900 py-16 text-white lg:py-20">
+      {/* SECTION 5: Meet Our Specialist Doctors (3-Column Studio Portrait Grid) */}
+      <section id="doctors" className="bg-slate-50/90 py-16 lg:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-wider text-clinical-200">
-              Healthcare-Grade Engineering
-            </p>
-            <h2 className="mt-2 font-display text-3xl font-bold text-white">
-              Security and data integrity enforced at every layer
+          <div className="text-center">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-200 bg-white px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-clinical-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-clinical-600" />
+              Medical Team
+            </span>
+            <h2 className="mt-3 font-display text-3xl font-bold text-navy-900 sm:text-4xl">
+              Meet Our Specialist Doctors
             </h2>
-            <p className="mt-3 text-sm leading-relaxed text-navy-200 sm:text-base">
-              Built with strict TypeScript, Zod request validation, Helmet security headers, NoSQL
-              injection sanitization, brute-force lockout, and automatic idle session timeouts.
-            </p>
           </div>
 
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {SECURITY_CONTROLS.map((ctrl) => {
-              const Icon = ctrl.icon;
-              return (
-                <div
-                  key={ctrl.title}
-                  className="rounded-xl border border-navy-700 bg-navy-800/60 p-5"
-                >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-clinical-600/20 text-clinical-200">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <h3 className="mt-4 text-base font-semibold text-white">{ctrl.title}</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-navy-200">{ctrl.detail}</p>
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {specialistCards.map((doc) => (
+              <div key={doc.name} className="text-center">
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-card">
+                  <img
+                    src={doc.image}
+                    alt={doc.name}
+                    className="aspect-[3/4] w-full rounded-xl object-cover object-top"
+                  />
                 </div>
-              );
-            })}
-          </div>
-
-          {/* Final Call to Action Card */}
-          <div className="mt-12 flex flex-col items-start justify-between gap-6 rounded-2xl border border-navy-700 bg-navy-950/60 p-6 sm:flex-row sm:items-center sm:p-8">
-            <div>
-              <h3 className="font-display text-xl font-bold text-white sm:text-2xl">
-                Ready to access the clinical workspace?
-              </h3>
-              <p className="mt-1 text-sm text-navy-200">
-                Sign in with your authorized hospital credentials to open your role-specific
-                dashboard.
-              </p>
-            </div>
-            <Link to={isAuthenticated ? '/dashboard' : '/login'} className="shrink-0">
-              <Button variant="clinical" size="lg" rightIcon={<ArrowRight className="h-4 w-4" />}>
-                {isAuthenticated ? 'Go to Dashboard' : 'Proceed to Login'}
-              </Button>
-            </Link>
+                <div className="mt-4">
+                  <h3 className="font-display text-lg font-bold text-navy-900">
+                    {doc.name}{' '}
+                    <span className="text-xs font-medium text-slate-500">{doc.department}</span>
+                  </h3>
+                  <p className="mt-0.5 text-xs font-medium text-clinical-700">{doc.specialty}</p>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="border-t border-slate-200 bg-white py-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4 text-clinical-600" />
-            <span className="font-semibold text-navy-900">MetroCare HMS</span>
-            <span>• Enterprise MERN + TypeScript Hospital Management Platform</span>
+      {/* SECTION 6: Clinical Team Feedback Carousel (matching "Patients Feedbacks") */}
+      <section className="mx-auto max-w-5xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-200 bg-clinical-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-clinical-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-clinical-600" />
+              Clinical Impact
+            </span>
+            <h2 className="mt-3 font-display text-3xl font-bold text-navy-900 sm:text-4xl">
+              Trusted by Care Teams
+            </h2>
           </div>
-          <p>
-            Authorized personnel only. Independent security & regulatory review required prior to
-            live patient PHI deployment.
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handlePrevFeedback}
+              aria-label="Previous feedback"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-600 transition-colors hover:border-navy-900 hover:text-navy-900"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleNextFeedback}
+              aria-label="Next feedback"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-600 transition-colors hover:border-navy-900 hover:text-navy-900"
+            >
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-7 rounded-2xl border border-navy-100 bg-navy-50/50 p-7 sm:p-9">
+          <p className="font-display text-lg font-semibold leading-relaxed text-navy-900 sm:text-xl">
+            &ldquo;{currentFeedback.quote}&rdquo;
           </p>
+        </div>
+
+        <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          {TEAM_FEEDBACKS.map((fb, idx) => {
+            const active = idx === feedbackIdx;
+            return (
+              <button
+                key={fb.author}
+                type="button"
+                onClick={() => setFeedbackIdx(idx)}
+                className={cn(
+                  'flex items-center justify-between rounded-xl border px-4 py-3 text-left transition-all',
+                  active
+                    ? 'border-clinical-600 bg-clinical-50/70 shadow-sm'
+                    : 'border-slate-200 bg-white hover:border-slate-300'
+                )}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={fb.avatar}
+                    alt={fb.author}
+                    className="h-10 w-10 shrink-0 rounded-full object-cover object-top"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-navy-900">{fb.author}</p>
+                    <p className="truncate text-xs text-slate-500">{fb.role}</p>
+                  </div>
+                </div>
+                <Quote
+                  className={cn(
+                    'h-5 w-5 shrink-0',
+                    active ? 'text-clinical-600' : 'text-slate-300'
+                  )}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* SECTION 7: How It Works — Appointment & Care Process Timeline */}
+      <section id="process" className="bg-slate-50/90 py-16 lg:py-20">
+        <div className="mx-auto grid max-w-7xl items-start gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
+          <div className="lg:col-span-5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-200 bg-white px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-clinical-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-clinical-600" />
+              How It Works
+            </span>
+            <h2 className="mt-3 font-display text-3xl font-bold text-navy-900 sm:text-4xl">
+              Appointment & Care Process
+            </h2>
+            <p className="mt-4 text-sm leading-relaxed text-slate-600 sm:text-base">
+              Every step from initial patient check-in through laboratory verification, pharmacy
+              dispensing, and billing reconciliation is synchronized in real time across your
+              hospital roles.
+            </p>
+
+            <div className="mt-7">
+              <Link to={isAuthenticated ? '/dashboard' : '/login'}>
+                <Button size="lg" rightIcon={<ArrowRight className="h-4 w-4" />}>
+                  {isAuthenticated ? 'Go to Dashboard' : 'Sign In to Begin'}
+                </Button>
+              </Link>
+            </div>
+          </div>
+
+          <div className="space-y-5 lg:col-span-7">
+            {CARE_PROCESS_STEPS.map((step, idx) => {
+              const Icon = step.icon;
+              return (
+                <div
+                  key={step.title}
+                  className="relative flex gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-card"
+                >
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-clinical-200 bg-clinical-50 text-clinical-700">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Step 0{idx + 1}
+                    </p>
+                    <h3 className="mt-0.5 font-display text-base font-bold text-navy-900">
+                      {step.title}
+                    </h3>
+                    <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                      {step.description}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 8: Hospital Highlights & Updates (3-Column News/Insights Grid) */}
+      <section id="updates" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+        <div className="text-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-200 bg-clinical-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-clinical-700">
+            <span className="h-1.5 w-1.5 rounded-full bg-clinical-600" />
+            Platform Capabilities
+          </span>
+          <h2 className="mt-3 font-display text-3xl font-bold text-navy-900 sm:text-4xl">
+            Clinical Highlights & System Safeguards
+          </h2>
+        </div>
+
+        <div className="mt-10 grid gap-6 md:grid-cols-3">
+          {HOSPITAL_INSIGHTS.map((card) => (
+            <article
+              key={card.title}
+              className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card transition-shadow hover:shadow-card-hover"
+            >
+              <div className="relative">
+                <img
+                  src={card.image}
+                  alt={card.title}
+                  className="aspect-[16/10] w-full object-cover"
+                />
+                <span className="absolute bottom-3 left-3 rounded-lg bg-white/95 px-2.5 py-1 text-xs font-bold text-navy-900 shadow-sm">
+                  {card.badge}
+                </span>
+              </div>
+
+              <div className="flex flex-1 flex-col justify-between p-5">
+                <div>
+                  <div className="flex items-center gap-3 text-xs text-slate-500">
+                    <span>By {card.author}</span>
+                    <span>•</span>
+                    <span className="inline-flex items-center gap-1 text-clinical-700 font-medium">
+                      <Clock className="h-3.5 w-3.5" />
+                      {card.category}
+                    </span>
+                  </div>
+                  <h3 className="mt-2.5 font-display text-lg font-bold leading-snug text-navy-900">
+                    {card.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{card.summary}</p>
+                </div>
+
+                <div className="mt-5">
+                  <Link to={isAuthenticated ? '/dashboard' : '/login'}>
+                    <Button variant="outline" size="sm" className="border-clinical-600 text-clinical-700 hover:bg-clinical-50">
+                      Open Staff Portal
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* Bottom Contact Banner Strip */}
+      <div className="bg-navy-900 text-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 text-xs font-medium sm:px-6 sm:text-sm lg:px-8">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <span className="inline-flex items-center gap-2">
+              <Phone className="h-4 w-4 text-clinical-400" />
+              Call Us: +1 (800) 555-0199
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <Mail className="h-4 w-4 text-clinical-400" />
+              Email: care@metrocare.hms
+            </span>
+          </div>
+          <Link to={isAuthenticated ? '/dashboard' : '/login'}>
+            <Button variant="clinical" size="sm" rightIcon={<ArrowRight className="h-3.5 w-3.5" />}>
+              {isAuthenticated ? 'Go to Dashboard' : 'Staff Portal Login'}
+            </Button>
+          </Link>
+        </div>
+      </div>
+
+      {/* Clean 3-Column Commercial Footer */}
+      <footer className="bg-slate-50 pt-14 pb-8 text-slate-600">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid gap-10 pb-10 md:grid-cols-12">
+            <div className="md:col-span-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-900 text-white">
+                  <Activity className="h-5 w-5 text-clinical-200" />
+                </div>
+                <span className="font-display text-lg font-extrabold text-navy-900">
+                  MetroCare <span className="text-clinical-600">HMS</span>
+                </span>
+              </div>
+              <p className="mt-3 max-w-xs text-xs leading-relaxed text-slate-500">
+                Enterprise MERN + TypeScript Hospital Management System engineered for clinical
+                safety, role-based security, and real-time operational visibility.
+              </p>
+            </div>
+
+            <div className="md:col-span-4">
+              <h4 className="font-display text-sm font-bold text-navy-900">Hospital Platform</h4>
+              <div className="mt-3 grid grid-cols-2 gap-y-2 text-xs">
+                <a href="#home" className="hover:text-navy-900">Home</a>
+                <a href="#services" className="hover:text-navy-900">Services</a>
+                <a href="#about" className="hover:text-navy-900">About Us</a>
+                <a href="#doctors" className="hover:text-navy-900">Specialists</a>
+                <a href="#process" className="hover:text-navy-900">Care Process</a>
+                <Link to="/login" className="font-semibold text-clinical-700 hover:underline">
+                  Staff Login
+                </Link>
+                <a href={apiDocsUrl} target="_blank" rel="noreferrer" className="hover:text-navy-900">
+                  API Docs
+                </a>
+                <Link to="/forgot-password" className="hover:text-navy-900">
+                  Reset Password
+                </Link>
+              </div>
+            </div>
+
+            <div className="md:col-span-4">
+              <h4 className="font-display text-sm font-bold text-navy-900">Contact Info</h4>
+              <ul className="mt-3 space-y-2 text-xs">
+                <li className="flex items-center gap-2">
+                  <Mail className="h-3.5 w-3.5 text-clinical-600" />
+                  <span>care@metrocare.hms</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Phone className="h-3.5 w-3.5 text-clinical-600" />
+                  <span>+1 (800) 555-0199</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Globe className="h-3.5 w-3.5 text-clinical-600" />
+                  <span>MetroCare Clinical Portal (v1.0)</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <MapPin className="h-3.5 w-3.5 text-clinical-600" />
+                  <span>250 Medical Center Plaza, Tower A</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="flex flex-col items-start justify-between gap-2 border-t border-slate-200 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center">
+            <p>© {new Date().getFullYear()} {hospitalName}. All rights reserved.</p>
+            <p>Authorized personnel only • RBAC & Audit Logging Active</p>
+          </div>
         </div>
       </footer>
     </div>

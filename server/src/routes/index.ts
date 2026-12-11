@@ -15,12 +15,14 @@ import { labRequestRouter, labTestRouter } from './lab.routes';
 import { notificationRouter } from './notification.routes';
 import { patientRouter } from './patient.routes';
 import { pharmacyRouter } from './pharmacy.routes';
+import { publicRouter } from './public.routes';
 import { attendanceRouter, employeeRouter, leaveRouter } from './staff.routes';
 import { roleRouter, userRouter } from './user.routes';
 
 export const apiV1Router = Router();
 
 apiV1Router.use('/health', healthRouter);
+apiV1Router.use('/public', publicRouter);
 apiV1Router.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
 apiV1Router.use('/auth', authRouter);
 apiV1Router.use('/users', userRouter);

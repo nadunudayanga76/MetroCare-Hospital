@@ -1,6 +1,7 @@
 export const API_ENDPOINTS = {
   HEALTH: '/health',
   HEALTH_READY: '/health/ready',
+  PUBLIC_OVERVIEW: '/public/overview',
   AUTH: {
     LOGIN: '/auth/login',
     REFRESH: '/auth/refresh',

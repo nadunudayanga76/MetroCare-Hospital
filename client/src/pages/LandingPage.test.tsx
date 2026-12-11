@@ -14,13 +14,28 @@ vi.mock('@/contexts/AuthContext', () => ({
 vi.mock('@/api/axiosClient', () => ({
   axiosClient: {
     get: vi.fn().mockResolvedValue({
-      data: { data: { status: 'ready', database: { connected: true, latencyMs: 42 } } }
+      data: {
+        data: {
+          hospitalName: 'MetroCare General Hospital',
+          database: { connected: true, latencyMs: 38 },
+          stats: {
+            departmentsCount: 3,
+            doctorsCount: 1,
+            wardsCount: 1,
+            totalBeds: 3,
+            availableBeds: 2,
+            labTestsCount: 1
+          },
+          departments: [],
+          doctors: []
+        }
+      }
     })
   }
 }));
 
 describe('LandingPage', () => {
-  it('renders hospital hero, Staff Portal Login link, and interactive 7-role explorer', () => {
+  it('renders editorial hero, services toggle, doctors section, and Staff Portal Login links', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
@@ -30,11 +45,15 @@ describe('LandingPage', () => {
       </QueryClientProvider>
     );
 
-    expect(screen.getByText(/unified hospital operations/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /staff portal login/i })).toHaveAttribute('href', '/login');
+    expect(screen.getByText(/providing top-level connected/i)).toBeInTheDocument();
+    expect(screen.getByText(/services we provide/i)).toBeInTheDocument();
+    expect(screen.getByText(/meet our specialist doctors/i)).toBeInTheDocument();
 
-    // Interactive role switcher updates workspace preview
-    fireEvent.click(screen.getByRole('button', { name: /^doctor$/i }));
-    expect(screen.getByText(/doctor workspace/i)).toBeInTheDocument();
+    const loginLinks = screen.getAllByRole('link', { name: /staff portal login/i });
+    expect(loginLinks[0]).toHaveAttribute('href', '/login');
+
+    // Expandable 12-module directory button works
+    fireEvent.click(screen.getByRole('button', { name: /view all 12 hms modules/i }));
+    expect(screen.getByText(/patient registry & secure documents/i)).toBeInTheDocument();
   });
 });
