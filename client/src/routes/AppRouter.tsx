@@ -1,10 +1,11 @@
 import React, { Suspense, lazy } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import { FullPageLoader } from '@/components/feedback/Feedback';
 import { ProtectedRoute } from '@/components/guards/ProtectedRoute';
 import { DashboardLayout } from '@/layouts/DashboardLayout';
 import { NotFoundPage } from '@/pages/ForbiddenPage';
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
+import { LandingPage } from '@/pages/LandingPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 
@@ -58,6 +59,7 @@ export const AppRouter: React.FC = () => {
   return (
     <Suspense fallback={<FullPageLoader />}>
       <Routes>
+        <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -69,7 +71,6 @@ export const AppRouter: React.FC = () => {
             </ProtectedRoute>
           }
         >
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<RoleDashboardPage />} />
           <Route
             path="/patients"

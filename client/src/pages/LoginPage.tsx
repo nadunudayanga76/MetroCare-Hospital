@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Lock, User } from 'lucide-react';
+import { ArrowLeft, Lock, User } from 'lucide-react';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
@@ -81,6 +81,16 @@ export const LoginPage: React.FC = () => {
         <Button type="submit" className="w-full" size="lg" isLoading={isSubmitting}>
           Sign In
         </Button>
+
+        <div className="border-t border-slate-100 pt-4 text-center">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-navy-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to MetroCare HMS Home
+          </Link>
+        </div>
       </form>
     </AuthLayout>
   );
