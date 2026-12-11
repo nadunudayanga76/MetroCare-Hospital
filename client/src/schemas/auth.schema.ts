@@ -49,3 +49,33 @@ export const changePasswordFormSchema = z
     message: 'Passwords do not match'
   });
 export type ChangePasswordFormValues = z.infer<typeof changePasswordFormSchema>;
+
+export const registerPatientFormSchema = z
+  .object({
+    username: z
+      .string()
+      .trim()
+      .min(3, 'Username must be at least 3 characters')
+      .max(50, 'Username is too long')
+      .regex(/^[a-zA-Z0-9._-]+$/, 'Only letters, numbers, dots, underscores, or hyphens'),
+    email: z.string().trim().email('Enter a valid email address'),
+    password: strongPasswordSchema,
+    confirmPassword: z.string(),
+    firstName: z.string().trim().min(1, 'First name is required'),
+    lastName: z.string().trim().min(1, 'Last name is required'),
+    dateOfBirth: z.string().min(4, 'Date of birth is required'),
+    gender: z.enum(['Male', 'Female', 'Other']),
+    bloodGroup: z
+      .enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'])
+      .default('Unknown'),
+    contactNumber: z.string().trim().min(7, 'Enter a valid phone number'),
+    city: z.string().trim().optional(),
+    emergencyContactName: z.string().trim().min(1, 'Emergency contact name is required'),
+    emergencyContactRelationship: z.string().trim().min(1, 'Relationship is required'),
+    emergencyContactPhone: z.string().trim().min(7, 'Emergency contact phone is required')
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'Passwords do not match'
+  });
+export type RegisterPatientFormValues = z.infer<typeof registerPatientFormSchema>;

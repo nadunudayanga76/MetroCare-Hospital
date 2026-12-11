@@ -99,10 +99,14 @@ export async function listLabRequests(query: Record<string, unknown>, req: Reque
   const { page, limit, skip } = parsePagination(query, ['createdAt', 'priority'], 'createdAt', 'desc');
   const filter: Record<string, unknown> = {};
 
-  if (req.user?.roleCode === ROLE_CODES.DOCTOR && req.user.doctorId && !query.patientId) {
-    filter.doctorId = req.user.doctorId;
+  if (req.user?.roleCode === ROLE_CODES.PATIENT) {
+    filter.patientId = req.user.patientId || '000000000000000000000000';
+  } else {
+    if (req.user?.roleCode === ROLE_CODES.DOCTOR && req.user.doctorId && !query.patientId) {
+      filter.doctorId = req.user.doctorId;
+    }
+    if (typeof query.patientId === 'string' && query.patientId) filter.patientId = query.patientId;
   }
-  if (typeof query.patientId === 'string' && query.patientId) filter.patientId = query.patientId;
   if (typeof query.status === 'string' && query.status) filter.status = query.status;
   if (typeof query.priority === 'string' && query.priority) filter.priority = query.priority;
 

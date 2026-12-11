@@ -10,6 +10,7 @@ import { Modal } from '@/components/common/Modal';
 import { ColumnDef, DataTable } from '@/components/data-display/DataTable';
 import { PageHeader } from '@/components/data-display/PageHeader';
 import { PermissionGate } from '@/components/guards/ProtectedRoute';
+import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { AppointmentItem, coreService } from '@/services/core.service';
 import { formatDateTime } from '@/utils/formatters';
@@ -22,6 +23,8 @@ const NEXT_STATUS_ACTION: Record<string, string | undefined> = {
 };
 
 export const AppointmentsPage: React.FC = () => {
+  const { user, hasPermission } = useAuth();
+  const isPatient = user?.roleCode === 'PATIENT';
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -70,7 +73,7 @@ export const AppointmentsPage: React.FC = () => {
   const patientsQuery = useQuery({
     queryKey: ['patients-select'],
     queryFn: () => coreService.listPatients({ limit: 100 }),
-    enabled: bookOpen
+    enabled: bookOpen && !isPatient && hasPermission('patients:read')
   });
 
   const departmentsQuery = useQuery({
@@ -96,13 +99,15 @@ export const AppointmentsPage: React.FC = () => {
     enabled: bookOpen && Boolean(doctorId && slotDate)
   });
 
+  const effectivePatientId = isPatient ? user?.patientId || '' : patientId;
+
   const bookMutation = useMutation({
     mutationFn: () => {
-      if (!patientId || !doctorId || !selectedSlot || !reason.trim()) {
-        throw new Error('Select patient, doctor, available time slot, and enter reason');
+      if (!effectivePatientId || !doctorId || !selectedSlot || !reason.trim()) {
+        throw new Error('Select doctor, available time slot, and enter reason');
       }
       return coreService.bookAppointment({
-        patientId,
+        patientId: effectivePatientId,
         doctorId,
         scheduledStart: selectedSlot.start,
         scheduledEnd: selectedSlot.end,
@@ -374,7 +379,7 @@ export const AppointmentsPage: React.FC = () => {
             </Button>
             <Button
               isLoading={bookMutation.isPending}
-              disabled={!selectedSlot || !patientId || !doctorId}
+              disabled={!selectedSlot || !effectivePatientId || !doctorId}
               onClick={() => bookMutation.mutate()}
             >
               Confirm Booking
@@ -384,17 +389,29 @@ export const AppointmentsPage: React.FC = () => {
       >
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select
-              label="Patient"
-              required
-              placeholder="Select patient..."
-              value={patientId}
-              onChange={(e) => setPatientId(e.target.value)}
-              options={(patientsQuery.data?.data ?? []).map((p) => ({
-                value: p._id,
-                label: `${p.patientId} — ${p.firstName} ${p.lastName}`
-              }))}
-            />
+            {isPatient ? (
+              <div className="rounded-xl border border-clinical-200 bg-clinical-50/60 px-3.5 py-2.5 text-sm">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-clinical-700">
+                  Booking For
+                </p>
+                <p className="mt-0.5 font-semibold text-navy-900">
+                  {user?.firstName} {user?.lastName}
+                </p>
+                <p className="font-mono text-xs text-slate-600">{user?.patientCode}</p>
+              </div>
+            ) : (
+              <Select
+                label="Patient"
+                required
+                placeholder="Select patient..."
+                value={patientId}
+                onChange={(e) => setPatientId(e.target.value)}
+                options={(patientsQuery.data?.data ?? []).map((p) => ({
+                  value: p._id,
+                  label: `${p.patientId} — ${p.firstName} ${p.lastName}`
+                }))}
+              />
+            )}
             <Select
               label="Department"
               placeholder="All departments..."

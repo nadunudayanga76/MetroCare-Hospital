@@ -13,6 +13,8 @@ export interface AuthenticatedUser {
   permissions: PermissionKey[];
   departmentId?: string;
   doctorId?: string;
+  patientId?: string;
+  patientCode?: string;
   employeeId?: string;
   tokenVersion: number;
 }

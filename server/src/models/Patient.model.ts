@@ -3,6 +3,7 @@ import { PATIENT_STATUSES, PatientStatus } from '../constants/statuses';
 
 export interface IPatient extends Document {
   patientId: string;
+  userId?: Types.ObjectId | null;
   firstName: string;
   lastName: string;
   dateOfBirth: Date;
@@ -38,6 +39,7 @@ export interface IPatient extends Document {
 const patientSchema = new Schema<IPatient>(
   {
     patientId: { type: String, required: true, unique: true, trim: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', unique: true, sparse: true },
     firstName: { type: String, required: true, trim: true, maxlength: 80 },
     lastName: { type: String, required: true, trim: true, maxlength: 80 },
     dateOfBirth: { type: Date, required: true },

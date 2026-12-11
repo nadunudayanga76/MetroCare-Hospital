@@ -209,4 +209,78 @@ describe('Phase 04 — Authentication & 7-Role RBAC Integration', () => {
     expect(adminAuditRes.status).toBe(200);
     expect(adminAuditRes.body.data.length).toBeGreaterThan(0);
   });
+
+  it('allows public patient self-registration with strict Patient-only RBAC isolation', async () => {
+    const regRes = await request(app)
+      .post('/api/v1/auth/register-patient')
+      .send({
+        username: 'kavindu.patient',
+        email: 'kavindu@example.com',
+        password: 'Patient@2026!',
+        firstName: 'Kavindu',
+        lastName: 'Perera',
+        dateOfBirth: '1997-05-14',
+        gender: 'Male',
+        bloodGroup: 'O+',
+        contactNumber: '+94 77 123 4567',
+        address: { city: 'Colombo' },
+        emergencyContact: {
+          name: 'Nimal Perera',
+          relationship: 'Father',
+          phone: '+94 77 987 6543'
+        }
+      });
+
+    expect(regRes.status).toBe(201);
+    expect(regRes.body.data.accessToken).toBeTruthy();
+    expect(regRes.body.data.user.roleCode).toBe(ROLE_CODES.PATIENT);
+    expect(regRes.body.data.user.patientCode).toMatch(/^PAT-/);
+    expect(regRes.body.data.user.patientId).toBeTruthy();
+
+    const patientToken = regRes.body.data.accessToken as string;
+
+    // Duplicate username should be rejected cleanly with 409
+    const dupRes = await request(app)
+      .post('/api/v1/auth/register-patient')
+      .send({
+        username: 'kavindu.patient',
+        email: 'other@example.com',
+        password: 'Patient@2026!',
+        firstName: 'Another',
+        lastName: 'User',
+        dateOfBirth: '1995-01-01',
+        gender: 'Female',
+        contactNumber: '+94 71 222 3333',
+        emergencyContact: { name: 'A', relationship: 'Sibling', phone: '+94 71 444 5555' }
+      });
+    expect(dupRes.status).toBe(409);
+
+    // Patient can access their own dashboard and browse doctors/departments
+    const dashRes = await request(app)
+      .get('/api/v1/dashboards/summary')
+      .set('Authorization', `Bearer ${patientToken}`);
+    expect(dashRes.status).toBe(200);
+    expect(dashRes.body.data.role).toBe(ROLE_CODES.PATIENT);
+
+    const apptsRes = await request(app)
+      .get('/api/v1/appointments')
+      .set('Authorization', `Bearer ${patientToken}`);
+    expect(apptsRes.status).toBe(200);
+
+    // Patient must be strictly denied staff/admin endpoints
+    const patientsListDenied = await request(app)
+      .get('/api/v1/patients')
+      .set('Authorization', `Bearer ${patientToken}`);
+    expect(patientsListDenied.status).toBe(403);
+
+    const usersDenied = await request(app)
+      .get('/api/v1/users')
+      .set('Authorization', `Bearer ${patientToken}`);
+    expect(usersDenied.status).toBe(403);
+
+    const auditDenied = await request(app)
+      .get('/api/v1/audit-logs')
+      .set('Authorization', `Bearer ${patientToken}`);
+    expect(auditDenied.status).toBe(403);
+  });
 });

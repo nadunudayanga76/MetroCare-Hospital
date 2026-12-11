@@ -356,7 +356,7 @@ export const LandingPage: React.FC = () => {
                 className="rounded-full px-5"
                 leftIcon={<LogIn className="h-4 w-4" />}
               >
-                {isAuthenticated && user ? `${user.roleName} Portal` : 'Staff Portal Login'}
+                {isAuthenticated && user ? `${user.roleName} Portal` : 'Login'}
               </Button>
             </Link>
           </div>
@@ -384,7 +384,7 @@ export const LandingPage: React.FC = () => {
                 onClick={() => setMobileMenuOpen(false)}
               >
                 <Button className="mt-2 w-full rounded-full" leftIcon={<LogIn className="h-4 w-4" />}>
-                  {isAuthenticated ? 'Open Dashboard' : 'Staff Portal Login'}
+                  {isAuthenticated ? 'Open Dashboard' : 'Login'}
                 </Button>
               </Link>
             </div>
@@ -415,14 +415,22 @@ export const LandingPage: React.FC = () => {
                 className="rounded-full px-7"
                 rightIcon={<ArrowRight className="h-4 w-4" />}
               >
-                {isAuthenticated ? 'Launch Clinical Dashboard' : 'Access Staff Portal'}
+                {isAuthenticated ? 'Open My Portal' : 'Book Appointment / Login'}
               </Button>
             </Link>
-            <a href="#services">
-              <Button variant="outline" size="lg" className="rounded-full px-6">
-                Explore Hospital Services
-              </Button>
-            </a>
+            {!isAuthenticated ? (
+              <Link to="/register">
+                <Button variant="outline" size="lg" className="rounded-full px-6">
+                  Create Patient Account
+                </Button>
+              </Link>
+            ) : (
+              <a href="#services">
+                <Button variant="outline" size="lg" className="rounded-full px-6">
+                  Explore Hospital Services
+                </Button>
+              </a>
+            )}
           </div>
 
           {/* Framed Editorial Hero Portrait */}
@@ -604,19 +612,14 @@ export const LandingPage: React.FC = () => {
             </ul>
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Link to={isAuthenticated ? '/dashboard' : '/login'}>
+              <Link to={isAuthenticated ? '/dashboard' : '/register'}>
                 <Button variant="clinical" size="lg">
-                  {isAuthenticated ? 'Enter Workspace' : 'Staff Portal Login'}
+                  {isAuthenticated ? 'Enter Workspace' : 'Register as Patient'}
                 </Button>
               </Link>
-              <a
-                href={apiDocsUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-sm font-semibold text-navy-800 hover:text-clinical-700 hover:underline"
-              >
-                View OpenAPI Spec →
-              </a>
+              <Link to="/login" className="text-sm font-semibold text-navy-800 hover:text-clinical-700 hover:underline">
+                Already registered? Login →
+              </Link>
             </div>
           </div>
         </div>
@@ -872,7 +875,7 @@ export const LandingPage: React.FC = () => {
                 <div className="mt-5">
                   <Link to={isAuthenticated ? '/dashboard' : '/login'}>
                     <Button variant="outline" size="sm" className="border-clinical-600 text-clinical-700 hover:bg-clinical-50">
-                      Open Staff Portal
+                      Open Portal
                     </Button>
                   </Link>
                 </div>
@@ -895,11 +898,20 @@ export const LandingPage: React.FC = () => {
               Email: care@metrocare.hms
             </span>
           </div>
-          <Link to={isAuthenticated ? '/dashboard' : '/login'}>
-            <Button variant="clinical" size="sm" rightIcon={<ArrowRight className="h-3.5 w-3.5" />}>
-              {isAuthenticated ? 'Go to Dashboard' : 'Staff Portal Login'}
-            </Button>
-          </Link>
+          <div className="flex items-center gap-2.5">
+            {!isAuthenticated && (
+              <Link to="/register">
+                <Button variant="outline" size="sm" className="border-white/30 bg-white/10 text-white hover:bg-white/20">
+                  Patient Sign Up
+                </Button>
+              </Link>
+            )}
+            <Link to={isAuthenticated ? '/dashboard' : '/login'}>
+              <Button variant="clinical" size="sm" rightIcon={<ArrowRight className="h-3.5 w-3.5" />}>
+                {isAuthenticated ? 'Go to Dashboard' : 'Login'}
+              </Button>
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -931,7 +943,10 @@ export const LandingPage: React.FC = () => {
                 <a href="#doctors" className="hover:text-navy-900">Specialists</a>
                 <a href="#process" className="hover:text-navy-900">Care Process</a>
                 <Link to="/login" className="font-semibold text-clinical-700 hover:underline">
-                  Staff Login
+                  Login
+                </Link>
+                <Link to="/register" className="font-semibold text-navy-900 hover:underline">
+                  Patient Sign Up
                 </Link>
                 <a href={apiDocsUrl} target="_blank" rel="noreferrer" className="hover:text-navy-900">
                   API Docs
@@ -967,7 +982,7 @@ export const LandingPage: React.FC = () => {
 
           <div className="flex flex-col items-start justify-between gap-2 border-t border-slate-200 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center">
             <p>© {new Date().getFullYear()} {hospitalName}. All rights reserved.</p>
-            <p>Authorized personnel only • RBAC & Audit Logging Active</p>
+            <p>Patient &amp; Clinical Portal • Role-Based Access &amp; Audit Logging Active</p>
           </div>
         </div>
       </footer>

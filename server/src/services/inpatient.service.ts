@@ -15,7 +15,7 @@ import { PatientModel } from '../models/Patient.model';
 import { PaymentModel } from '../models/Payment.model';
 import { PrescriptionModel } from '../models/Prescription.model';
 import { WardModel } from '../models/Ward.model';
-import { BadRequestError, ConflictError, NotFoundError } from '../utils/AppError';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/AppError';
 import { buildPaginationMeta } from '../utils/apiResponse';
 import { generateSequentialId } from '../utils/idGenerator';
 import { parsePagination } from '../utils/pagination';
@@ -33,12 +33,16 @@ export async function listOutpatientVisits(query: Record<string, unknown>, req: 
   );
 
   const filter: Record<string, unknown> = {};
-  if (req.user?.roleCode === ROLE_CODES.DOCTOR && req.user.doctorId) {
-    filter.doctorId = req.user.doctorId;
-  } else if (typeof query.doctorId === 'string' && query.doctorId) {
-    filter.doctorId = query.doctorId;
+  if (req.user?.roleCode === ROLE_CODES.PATIENT) {
+    filter.patientId = req.user.patientId || '000000000000000000000000';
+  } else {
+    if (req.user?.roleCode === ROLE_CODES.DOCTOR && req.user.doctorId) {
+      filter.doctorId = req.user.doctorId;
+    } else if (typeof query.doctorId === 'string' && query.doctorId) {
+      filter.doctorId = query.doctorId;
+    }
+    if (typeof query.patientId === 'string' && query.patientId) filter.patientId = query.patientId;
   }
-  if (typeof query.patientId === 'string' && query.patientId) filter.patientId = query.patientId;
   if (typeof query.status === 'string' && query.status) filter.status = query.status;
 
   const [items, totalItems] = await Promise.all([
@@ -139,9 +143,19 @@ export async function getOutpatientVisitJourney(visitId: string, req: Request) {
 
   if (!visit) throw new NotFoundError('Outpatient visit not found');
 
-  const isClinical = [ROLE_CODES.ADMIN, ROLE_CODES.DOCTOR, ROLE_CODES.NURSE].includes(
-    req.user!.roleCode as never
-  );
+  if (
+    req.user?.roleCode === ROLE_CODES.PATIENT &&
+    String((visit.patientId as unknown as { _id: unknown })._id) !== req.user.patientId
+  ) {
+    throw new ForbiddenError('Patients can only view their own visit journey');
+  }
+
+  const isClinical = [
+    ROLE_CODES.ADMIN,
+    ROLE_CODES.DOCTOR,
+    ROLE_CODES.NURSE,
+    ROLE_CODES.PATIENT
+  ].includes(req.user!.roleCode as never);
 
   const appointmentId = visit.appointmentId
     ? (visit.appointmentId as unknown as { _id: unknown })._id

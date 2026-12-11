@@ -107,6 +107,45 @@ export const RoleDashboardPage: React.FC = () => {
       wardId?: { name: string; type: string };
       bedId?: { bedNumber: string };
     }>;
+    patientProfile?: {
+      patientId: string;
+      firstName: string;
+      lastName: string;
+      bloodGroup?: string;
+    } | null;
+    recentVisits?: Array<{
+      _id: string;
+      visitNumber: string;
+      visitDate: string;
+      status: string;
+      chiefComplaint?: string;
+      doctorId?: { userId?: { firstName: string; lastName: string } };
+      departmentId?: { name: string };
+    }>;
+    recentLabRequests?: Array<{
+      _id: string;
+      requestNumber: string;
+      status: string;
+      testId?: { testCode: string; name: string };
+      result?: {
+        parameters?: Array<{ parameterName: string; value: string; unit?: string; flag: string }>;
+      } | null;
+    }>;
+    recentPrescriptions?: Array<{
+      _id: string;
+      prescriptionNumber: string;
+      status: string;
+      createdAt: string;
+      items: Array<{ medicineNameSnapshot: string; dosage: string; frequency: string }>;
+    }>;
+    recentInvoices?: Array<{
+      _id: string;
+      invoiceNumber: string;
+      totalAmount: number;
+      balanceAmount: number;
+      paymentStatus: string;
+      issueDate: string;
+    }>;
   };
 
   const k = data.kpis;
@@ -473,7 +512,165 @@ export const RoleDashboardPage: React.FC = () => {
     );
   }
 
-  // 7. ACCOUNTANT DASHBOARD
+  // 7. PATIENT PORTAL DASHBOARD
+  if (data.role === 'PATIENT') {
+    const pCode = data.patientProfile?.patientId || user?.patientCode || 'PAT-PORTAL';
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={`Welcome, ${user?.firstName} ${user?.lastName}`}
+          description={`Patient ID: ${pCode} — Book doctor appointments and track your visits, verified lab reports, prescriptions, and bills.`}
+          actions={
+            <div className="flex gap-2">
+              <Link to="/appointments">
+                <Button variant="clinical">Book Appointment</Button>
+              </Link>
+              <Link to="/billing">
+                <Button variant="outline">My Invoices</Button>
+              </Link>
+            </div>
+          }
+        />
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            title="Upcoming Appointments"
+            value={k.upcomingAppointments}
+            icon={<CalendarDays className="h-5 w-5" />}
+            accent="navy"
+          />
+          <StatCard
+            title="Hospital Visits"
+            value={k.totalVisits}
+            icon={<Activity className="h-5 w-5" />}
+            accent="clinical"
+          />
+          <StatCard
+            title="Verified Lab Reports"
+            value={k.verifiedLabReports}
+            subtitle={`${k.activePrescriptions} prescriptions`}
+            icon={<FlaskConical className="h-5 w-5" />}
+            accent="emerald"
+          />
+          <StatCard
+            title="Outstanding Balance"
+            value={formatCurrency(k.outstandingBalance)}
+            icon={<Receipt className="h-5 w-5" />}
+            accent={k.outstandingBalance > 0 ? 'amber' : 'emerald'}
+          />
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-12">
+          <Card className="lg:col-span-7">
+            <CardHeader
+              title="My Upcoming Appointments"
+              description="Confirmed and active scheduled consultations"
+              action={
+                <Link to="/appointments">
+                  <Button size="sm" variant="clinical">
+                    Book New
+                  </Button>
+                </Link>
+              }
+            />
+            {(data.upcomingAppointments ?? []).length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">
+                No upcoming appointments yet. Click &ldquo;Book New&rdquo; to schedule a visit with a specialist.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {data.upcomingAppointments!.map((apt) => (
+                  <div key={apt._id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                    <div>
+                      <p className="font-semibold text-navy-900">
+                        Dr. {apt.doctorId?.userId?.firstName} {apt.doctorId?.userId?.lastName}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {apt.appointmentNumber} • {formatDateTime(apt.scheduledStart)} • {apt.reason}
+                      </p>
+                    </div>
+                    <StatusBadge status={apt.status} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card className="lg:col-span-5">
+            <CardHeader title="Recent Invoices & Bills" description="Your billing and payment history" />
+            {(data.recentInvoices ?? []).length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">No invoices generated yet.</p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {data.recentInvoices!.map((inv) => (
+                  <div key={inv._id} className="flex items-center justify-between py-3 text-xs">
+                    <div>
+                      <p className="font-mono font-semibold text-navy-900">{inv.invoiceNumber}</p>
+                      <p className="text-slate-500">
+                        Total {formatCurrency(inv.totalAmount)} • Due {formatCurrency(inv.balanceAmount)}
+                      </p>
+                    </div>
+                    <StatusBadge status={inv.paymentStatus} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader title="My Lab Reports" description="Diagnostic tests and verified results" />
+            {(data.recentLabRequests ?? []).length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">No laboratory requests on file.</p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {data.recentLabRequests!.map((lr) => (
+                  <div key={lr._id} className="flex items-center justify-between py-2.5 text-xs">
+                    <div>
+                      <p className="font-semibold text-navy-900">
+                        {lr.testId?.name} ({lr.requestNumber})
+                      </p>
+                      {lr.result?.parameters?.[0] && (
+                        <p className="text-slate-600">
+                          {lr.result.parameters[0].parameterName}: {lr.result.parameters[0].value}{' '}
+                          {lr.result.parameters[0].unit || ''} ({lr.result.parameters[0].flag})
+                        </p>
+                      )}
+                    </div>
+                    <StatusBadge status={lr.status} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <CardHeader title="My Prescriptions" description="Digital prescriptions issued by doctors" />
+            {(data.recentPrescriptions ?? []).length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">No prescriptions recorded yet.</p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {data.recentPrescriptions!.map((rx) => (
+                  <div key={rx._id} className="flex items-center justify-between py-2.5 text-xs">
+                    <div>
+                      <p className="font-mono font-semibold text-navy-900">{rx.prescriptionNumber}</p>
+                      <p className="text-slate-600">
+                        {rx.items.map((i) => `${i.medicineNameSnapshot} (${i.dosage})`).join(', ')}
+                      </p>
+                    </div>
+                    <StatusBadge status={rx.status} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
+  // 8. ACCOUNTANT DASHBOARD
   const byCharge = data.charts?.byChargeType ?? [];
   const revMonthly = data.charts?.monthlyRevenue ?? [];
   return (

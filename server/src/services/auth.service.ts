@@ -4,14 +4,16 @@ import { env } from '../config/env';
 import { logger } from '../config/logger';
 import { ERROR_CODES } from '../constants/errorCodes';
 import { PermissionKey } from '../constants/permissions';
-import { RoleCode } from '../constants/roles';
+import { ROLE_CODES, RoleCode } from '../constants/roles';
+import { DoctorModel } from '../models/Doctor.model';
+import { PatientModel } from '../models/Patient.model';
 import { IPermission } from '../models/Permission.model';
 import { RefreshTokenModel } from '../models/RefreshToken.model';
-import { IRole } from '../models/Role.model';
+import { IRole, RoleModel } from '../models/Role.model';
 import { UserModel } from '../models/User.model';
 import { userRepository } from '../repositories/user.repository';
 import { AuthenticatedUser } from '../types/api.types';
-import { AppError, BadRequestError, UnauthorizedError } from '../utils/AppError';
+import { AppError, BadRequestError, ConflictError, UnauthorizedError } from '../utils/AppError';
 import {
   comparePassword,
   generateSecureRandomToken,
@@ -21,6 +23,7 @@ import {
   signRefreshToken,
   verifyRefreshToken
 } from '../utils/crypto';
+import { generateSequentialId } from '../utils/idGenerator';
 import { recordAuditLog } from './audit.service';
 
 interface PopulatedRole extends Omit<IRole, 'permissions'> {
@@ -42,7 +45,7 @@ function parseRefreshExpiryDate(): Date {
   return new Date(Date.now() + ms);
 }
 
-function toAuthenticatedUser(user: {
+async function toAuthenticatedUser(user: {
   _id: unknown;
   username: string;
   email: string;
@@ -51,11 +54,22 @@ function toAuthenticatedUser(user: {
   departmentId?: unknown;
   tokenVersion: number;
   roleId: unknown;
-}): AuthenticatedUser {
+}): Promise<AuthenticatedUser> {
   const role = user.roleId as unknown as PopulatedRole;
   const permissions: PermissionKey[] = (role.permissions || []).map(
     (p) => p.key as PermissionKey
   );
+
+  const [doctorProfile, patientProfile] = await Promise.all([
+    role.code === ROLE_CODES.DOCTOR
+      ? DoctorModel.findOne({ userId: user._id }).select('_id').lean()
+      : Promise.resolve(null),
+    role.code === ROLE_CODES.PATIENT
+      ? PatientModel.findOne({ userId: user._id, isDeleted: false })
+          .select('_id patientId')
+          .lean()
+      : Promise.resolve(null)
+  ]);
 
   return {
     userId: String(user._id),
@@ -68,8 +82,159 @@ function toAuthenticatedUser(user: {
     roleId: String(role._id),
     permissions,
     departmentId: user.departmentId ? String(user.departmentId) : undefined,
+    doctorId: doctorProfile ? String(doctorProfile._id) : undefined,
+    patientId: patientProfile ? String(patientProfile._id) : undefined,
+    patientCode: patientProfile?.patientId,
     tokenVersion: user.tokenVersion
   };
+}
+
+export async function registerPatientUser(
+  input: {
+    username: string;
+    email: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    dateOfBirth: string;
+    gender: 'Male' | 'Female' | 'Other';
+    bloodGroup?: 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-' | 'Unknown';
+    contactNumber: string;
+    address?: {
+      street?: string;
+      city?: string;
+      state?: string;
+      postalCode?: string;
+      country?: string;
+    };
+    emergencyContact: {
+      name: string;
+      relationship: string;
+      phone: string;
+    };
+  },
+  req: Request
+): Promise<{
+  accessToken: string;
+  refreshToken: string;
+  csrfToken: string;
+  user: AuthenticatedUser;
+}> {
+  const username = input.username.trim().toLowerCase();
+  const email = input.email.trim().toLowerCase();
+
+  const dob = new Date(input.dateOfBirth);
+  if (Number.isNaN(dob.getTime()) || dob.getTime() > Date.now()) {
+    throw new BadRequestError('Please enter a valid date of birth in the past');
+  }
+
+  const [existingUser, patientRole] = await Promise.all([
+    UserModel.findOne({ $or: [{ username }, { email }] }).lean(),
+    RoleModel.findOne({ code: ROLE_CODES.PATIENT }).populate('permissions')
+  ]);
+
+  if (existingUser) {
+    throw new ConflictError(
+      existingUser.username === username
+        ? 'That username is already taken. Please choose another username.'
+        : 'An account with that email address already exists.'
+    );
+  }
+
+  if (!patientRole) {
+    throw new AppError(500, ERROR_CODES.INTERNAL_ERROR, 'Patient role configuration is missing');
+  }
+
+  const now = new Date();
+  const passwordHash = await hashPassword(input.password);
+
+  const user = await UserModel.create({
+    username,
+    email,
+    passwordHash,
+    firstName: input.firstName.trim(),
+    lastName: input.lastName.trim(),
+    phone: input.contactNumber.trim(),
+    roleId: patientRole._id,
+    isActive: true,
+    lastLoginAt: now,
+    lastLoginIp: req.ip || null,
+    lastActivityAt: now
+  });
+
+  const patientCode = await generateSequentialId('PAT', 6, true);
+  try {
+    await PatientModel.create({
+      patientId: patientCode,
+      userId: user._id,
+      firstName: input.firstName.trim(),
+      lastName: input.lastName.trim(),
+      dateOfBirth: dob,
+      gender: input.gender,
+      bloodGroup: input.bloodGroup || 'Unknown',
+      contactNumber: input.contactNumber.trim(),
+      email,
+      address: input.address || {},
+      emergencyContact: {
+        name: input.emergencyContact.name.trim(),
+        relationship: input.emergencyContact.relationship.trim(),
+        phone: input.emergencyContact.phone.trim()
+      },
+      medicalOverview: {
+        allergies: [],
+        chronicConditions: []
+      },
+      status: 'Active',
+      registeredBy: user._id
+    });
+  } catch (err) {
+    await UserModel.deleteOne({ _id: user._id });
+    throw err;
+  }
+
+  const populatedUser = await UserModel.findById(user._id).populate({
+    path: 'roleId',
+    populate: { path: 'permissions' }
+  });
+
+  const authUser = await toAuthenticatedUser(populatedUser!);
+  const accessToken = signAccessToken({
+    sub: authUser.userId,
+    role: authUser.roleCode,
+    tv: authUser.tokenVersion
+  });
+
+  const familyId = crypto.randomUUID();
+  const jti = crypto.randomUUID();
+  const refreshToken = signRefreshToken({
+    sub: authUser.userId,
+    fid: familyId,
+    jti
+  });
+
+  await RefreshTokenModel.create({
+    userId: user._id,
+    tokenHash: sha256(refreshToken),
+    familyId,
+    expiresAt: parseRefreshExpiryDate(),
+    ipAddress: req.ip,
+    userAgent: req.header('user-agent')?.slice(0, 255)
+  });
+
+  const csrfToken = generateSecureRandomToken(24);
+
+  await recordAuditLog({
+    req,
+    actorUserId: authUser.userId,
+    actorRole: authUser.roleCode,
+    action: 'AUTH_PATIENT_REGISTERED',
+    resourceType: 'Patient',
+    resourceId: authUser.patientId,
+    status: 'SUCCESS',
+    metadata: { patientCode }
+  });
+
+  return { accessToken, refreshToken, csrfToken, user: authUser };
 }
 
 export async function loginUser(
@@ -176,7 +341,7 @@ export async function loginUser(
   user.lastActivityAt = now;
   await user.save();
 
-  const authUser = toAuthenticatedUser(user);
+  const authUser = await toAuthenticatedUser(user);
   const accessToken = signAccessToken({
     sub: authUser.userId,
     role: authUser.roleCode,
@@ -294,7 +459,7 @@ export async function rotateRefreshToken(
     }
   }
 
-  const authUser = toAuthenticatedUser(user);
+  const authUser = await toAuthenticatedUser(user);
   const newAccessToken = signAccessToken({
     sub: authUser.userId,
     role: authUser.roleCode,
@@ -523,5 +688,5 @@ export async function updateOwnProfile(
     metadata: { updatedFields: Object.keys(data) }
   });
 
-  return toAuthenticatedUser(user);
+  return await toAuthenticatedUser(user);
 }

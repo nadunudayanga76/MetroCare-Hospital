@@ -8,11 +8,39 @@ export interface LoginResponseData {
   user: AuthUser;
 }
 
+export interface RegisterPatientPayload {
+  username: string;
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  gender: 'Male' | 'Female' | 'Other';
+  bloodGroup?: 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-' | 'Unknown';
+  contactNumber: string;
+  address?: {
+    city?: string;
+  };
+  emergencyContact: {
+    name: string;
+    relationship: string;
+    phone: string;
+  };
+}
+
 export const authService = {
   async login(identifier: string, password: string): Promise<LoginResponseData> {
     const res = await axiosClient.post<ApiSuccessResponse<LoginResponseData>>(
       API_ENDPOINTS.AUTH.LOGIN,
       { identifier, password }
+    );
+    return res.data.data;
+  },
+
+  async registerPatient(payload: RegisterPatientPayload): Promise<LoginResponseData> {
+    const res = await axiosClient.post<ApiSuccessResponse<LoginResponseData>>(
+      API_ENDPOINTS.AUTH.REGISTER_PATIENT,
+      payload
     );
     return res.data.data;
   },

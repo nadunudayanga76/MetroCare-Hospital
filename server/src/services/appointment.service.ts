@@ -110,15 +110,19 @@ export async function listAppointments(query: Record<string, unknown>, req: Requ
 
   const filter: Record<string, unknown> = {};
 
-  // Object-level scoping: Doctors see their own appointments
-  if (req.user?.roleCode === ROLE_CODES.DOCTOR && req.user.doctorId) {
-    filter.doctorId = req.user.doctorId;
-  } else if (typeof query.doctorId === 'string' && query.doctorId) {
-    filter.doctorId = query.doctorId;
-  }
+  // Object-level scoping: Doctors see their own appointments; Patients see ONLY their own
+  if (req.user?.roleCode === ROLE_CODES.PATIENT) {
+    filter.patientId = req.user.patientId || '000000000000000000000000';
+  } else {
+    if (req.user?.roleCode === ROLE_CODES.DOCTOR && req.user.doctorId) {
+      filter.doctorId = req.user.doctorId;
+    } else if (typeof query.doctorId === 'string' && query.doctorId) {
+      filter.doctorId = query.doctorId;
+    }
 
-  if (typeof query.patientId === 'string' && query.patientId) {
-    filter.patientId = query.patientId;
+    if (typeof query.patientId === 'string' && query.patientId) {
+      filter.patientId = query.patientId;
+    }
   }
   if (typeof query.departmentId === 'string' && query.departmentId) {
     filter.departmentId = query.departmentId;
@@ -181,12 +185,19 @@ export async function getAppointmentById(id: string, req: Request) {
     throw new ForbiddenError('Doctors can only view their own appointments');
   }
 
+  if (
+    req.user?.roleCode === ROLE_CODES.PATIENT &&
+    String((appt.patientId as unknown as { _id: unknown })._id) !== req.user.patientId
+  ) {
+    throw new ForbiddenError('Patients can only view their own appointments');
+  }
+
   return appt;
 }
 
 export async function bookAppointment(
   input: {
-    patientId: string;
+    patientId?: string;
     doctorId: string;
     scheduledStart: string;
     scheduledEnd: string;
@@ -195,7 +206,14 @@ export async function bookAppointment(
   },
   req: Request
 ) {
-  const patient = await PatientModel.findOne({ _id: input.patientId, isDeleted: false }).lean();
+  const effectivePatientId =
+    req.user?.roleCode === ROLE_CODES.PATIENT ? req.user.patientId : input.patientId;
+
+  if (!effectivePatientId) {
+    throw new BadRequestError('Patient ID is required to book an appointment');
+  }
+
+  const patient = await PatientModel.findOne({ _id: effectivePatientId, isDeleted: false }).lean();
   if (!patient) throw new NotFoundError('Patient not found');
 
   const start = new Date(input.scheduledStart);
@@ -203,7 +221,7 @@ export async function bookAppointment(
 
   const doctor = await validateAppointmentAvailability({
     doctorId: input.doctorId,
-    patientId: input.patientId,
+    patientId: effectivePatientId,
     scheduledStart: start,
     scheduledEnd: end
   });
@@ -250,6 +268,10 @@ export async function rescheduleAppointment(
 ) {
   const appt = await AppointmentModel.findById(id);
   if (!appt) throw new NotFoundError('Appointment not found');
+
+  if (req.user?.roleCode === ROLE_CODES.PATIENT && String(appt.patientId) !== req.user.patientId) {
+    throw new ForbiddenError('Patients can only reschedule their own appointments');
+  }
 
   if (['Completed', 'Cancelled', 'No Show'].includes(appt.status)) {
     throw new BadRequestError(`Cannot reschedule an appointment in '${appt.status}' status`);
@@ -386,6 +408,10 @@ export async function updateAppointmentStatus(
 export async function cancelAppointment(id: string, reason: string, req: Request) {
   const appt = await AppointmentModel.findById(id);
   if (!appt) throw new NotFoundError('Appointment not found');
+
+  if (req.user?.roleCode === ROLE_CODES.PATIENT && String(appt.patientId) !== req.user.patientId) {
+    throw new ForbiddenError('Patients can only cancel their own appointments');
+  }
 
   if (['Completed', 'Cancelled'].includes(appt.status)) {
     throw new BadRequestError(`Appointment is already '${appt.status}'`);

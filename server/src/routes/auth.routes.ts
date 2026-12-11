@@ -8,6 +8,7 @@ import {
   changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
+  registerPatientSchema,
   resetPasswordSchema,
   updateProfileSchema
 } from '../validators/auth.validator';
@@ -15,6 +16,12 @@ import {
 export const authRouter = Router();
 
 authRouter.post('/login', authRateLimiter, validateRequest(loginSchema), authController.login);
+authRouter.post(
+  '/register-patient',
+  authRateLimiter,
+  validateRequest(registerPatientSchema),
+  authController.registerPatient
+);
 authRouter.post('/refresh', verifyCsrfToken, authController.refresh);
 authRouter.post('/logout', verifyCsrfToken, authController.logout);
 authRouter.post('/logout-all', authenticate, authController.logoutAll);

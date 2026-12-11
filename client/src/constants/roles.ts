@@ -5,7 +5,8 @@ export const ROLE_CODES = {
   RECEPTIONIST: 'RECEPTIONIST',
   LAB_STAFF: 'LAB_STAFF',
   PHARMACIST: 'PHARMACIST',
-  ACCOUNTANT: 'ACCOUNTANT'
+  ACCOUNTANT: 'ACCOUNTANT',
+  PATIENT: 'PATIENT'
 } as const;
 
 export type RoleCode = (typeof ROLE_CODES)[keyof typeof ROLE_CODES];
@@ -17,5 +18,6 @@ export const ROLE_LABELS: Record<RoleCode, string> = {
   RECEPTIONIST: 'Receptionist',
   LAB_STAFF: 'Laboratory Staff',
   PHARMACIST: 'Pharmacist',
-  ACCOUNTANT: 'Accountant'
+  ACCOUNTANT: 'Accountant',
+  PATIENT: 'Patient'
 };

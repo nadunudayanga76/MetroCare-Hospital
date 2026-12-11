@@ -9,12 +9,14 @@ import { Modal } from '@/components/common/Modal';
 import { ColumnDef, DataTable } from '@/components/data-display/DataTable';
 import { PageHeader } from '@/components/data-display/PageHeader';
 import { PermissionGate } from '@/components/guards/ProtectedRoute';
+import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { clinicalService, LabRequestItem, LabTestItem } from '@/services/clinical.service';
 import { coreService } from '@/services/core.service';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
 
 export const LaboratoryPage: React.FC = () => {
+  const { hasPermission } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -59,7 +61,8 @@ export const LaboratoryPage: React.FC = () => {
 
   const testsQuery = useQuery({
     queryKey: ['lab-tests'],
-    queryFn: () => clinicalService.listLabTests({ limit: 100 })
+    queryFn: () => clinicalService.listLabTests({ limit: 100 }),
+    enabled: hasPermission('lab_tests:read')
   });
 
   const patientsQuery = useQuery({

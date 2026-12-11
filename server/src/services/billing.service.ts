@@ -1,5 +1,6 @@
 import { Request } from 'express';
 import { env } from '../config/env';
+import { ROLE_CODES } from '../constants/roles';
 import { PaymentMethod } from '../constants/statuses';
 import { AdmissionModel } from '../models/Admission.model';
 import { AppointmentModel } from '../models/Appointment.model';
@@ -11,7 +12,7 @@ import { PatientModel } from '../models/Patient.model';
 import { PaymentModel } from '../models/Payment.model';
 import { PrescriptionModel } from '../models/Prescription.model';
 import { invoiceRepository } from '../repositories/invoice.repository';
-import { BadRequestError, ConflictError, NotFoundError } from '../utils/AppError';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/AppError';
 import { buildPaginationMeta } from '../utils/apiResponse';
 import { generateSequentialId } from '../utils/idGenerator';
 import { parsePagination } from '../utils/pagination';
@@ -132,7 +133,7 @@ export async function getUnbilledChargesForPatient(patientOrVisitIdentifier: str
   return { patient, visit, charges };
 }
 
-export async function listInvoices(query: Record<string, unknown>) {
+export async function listInvoices(query: Record<string, unknown>, req?: Request) {
   const { page, limit, skip, sort } = parsePagination(
     query,
     ['issueDate', 'dueDate', 'totalAmount', 'createdAt'],
@@ -141,7 +142,11 @@ export async function listInvoices(query: Record<string, unknown>) {
   );
 
   const filter: Record<string, unknown> = {};
-  if (typeof query.patientId === 'string' && query.patientId) filter.patientId = query.patientId;
+  if (req?.user?.roleCode === ROLE_CODES.PATIENT) {
+    filter.patientId = req.user.patientId || '000000000000000000000000';
+  } else if (typeof query.patientId === 'string' && query.patientId) {
+    filter.patientId = query.patientId;
+  }
   if (typeof query.paymentStatus === 'string' && query.paymentStatus) {
     filter.paymentStatus = query.paymentStatus;
   }
@@ -160,9 +165,21 @@ export async function listInvoices(query: Record<string, unknown>) {
   return { items, pagination: buildPaginationMeta(page, limit, totalItems) };
 }
 
-export async function getInvoiceDetail(id: string) {
+export async function getInvoiceDetail(id: string, req?: Request) {
   const detail = await invoiceRepository.findFullInvoice(id);
   if (!detail) throw new NotFoundError('Invoice not found');
+
+  if (req?.user?.roleCode === ROLE_CODES.PATIENT) {
+    const invPatient = detail.patientId as unknown as { _id?: unknown } | unknown;
+    const invPatientId =
+      typeof invPatient === 'object' && invPatient !== null && '_id' in invPatient
+        ? String((invPatient as { _id: unknown })._id)
+        : String(invPatient);
+    if (invPatientId !== req.user.patientId) {
+      throw new ForbiddenError('Patients can only view their own invoices');
+    }
+  }
+
   return detail;
 }
 
@@ -435,9 +452,12 @@ export async function cancelInvoice(invoiceId: string, req: Request) {
   return invoice.toObject();
 }
 
-export async function listPayments(query: Record<string, unknown>) {
+export async function listPayments(query: Record<string, unknown>, req?: Request) {
   const { page, limit, skip } = parsePagination(query, ['paymentDate', 'amount'], 'paymentDate', 'desc');
   const filter: Record<string, unknown> = {};
+  if (req?.user?.roleCode === ROLE_CODES.PATIENT) {
+    filter.patientId = req.user.patientId || '000000000000000000000000';
+  }
   if (typeof query.invoiceId === 'string' && query.invoiceId) filter.invoiceId = query.invoiceId;
   if (typeof query.paymentMethod === 'string' && query.paymentMethod) {
     filter.paymentMethod = query.paymentMethod;

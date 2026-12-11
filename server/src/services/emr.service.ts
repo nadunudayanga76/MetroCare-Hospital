@@ -24,12 +24,16 @@ export async function listMedicalRecords(query: Record<string, unknown>, req: Re
   );
 
   const filter: Record<string, unknown> = {};
-  if (typeof query.patientId === 'string' && query.patientId) filter.patientId = query.patientId;
-  if (typeof query.doctorId === 'string' && query.doctorId) filter.doctorId = query.doctorId;
+  if (req.user?.roleCode === ROLE_CODES.PATIENT) {
+    filter.patientId = req.user.patientId || '000000000000000000000000';
+  } else {
+    if (typeof query.patientId === 'string' && query.patientId) filter.patientId = query.patientId;
+    if (typeof query.doctorId === 'string' && query.doctorId) filter.doctorId = query.doctorId;
 
-  // If Doctor queries global list without patientId, scope to their own consultations
-  if (req.user?.roleCode === ROLE_CODES.DOCTOR && req.user.doctorId && !filter.patientId) {
-    filter.doctorId = req.user.doctorId;
+    // If Doctor queries global list without patientId, scope to their own consultations
+    if (req.user?.roleCode === ROLE_CODES.DOCTOR && req.user.doctorId && !filter.patientId) {
+      filter.doctorId = req.user.doctorId;
+    }
   }
 
   const [items, totalItems] = await Promise.all([
@@ -69,6 +73,13 @@ export async function getMedicalRecordById(id: string, req: Request) {
     .lean();
 
   if (!record) throw new NotFoundError('Medical record not found');
+
+  if (
+    req.user?.roleCode === ROLE_CODES.PATIENT &&
+    String((record.patientId as unknown as { _id: unknown })._id) !== req.user.patientId
+  ) {
+    throw new ForbiddenError('Patients can only view their own medical records');
+  }
 
   if (req.user?.roleCode === ROLE_CODES.ADMIN) {
     await recordAuditLog({
@@ -308,10 +319,14 @@ export async function listPrescriptions(query: Record<string, unknown>, req: Req
   const { page, limit, skip } = parsePagination(query, ['createdAt'], 'createdAt', 'desc');
   const filter: Record<string, unknown> = {};
 
-  if (req.user?.roleCode === ROLE_CODES.DOCTOR && req.user.doctorId && !query.patientId) {
-    filter.doctorId = req.user.doctorId;
+  if (req.user?.roleCode === ROLE_CODES.PATIENT) {
+    filter.patientId = req.user.patientId || '000000000000000000000000';
+  } else {
+    if (req.user?.roleCode === ROLE_CODES.DOCTOR && req.user.doctorId && !query.patientId) {
+      filter.doctorId = req.user.doctorId;
+    }
+    if (typeof query.patientId === 'string' && query.patientId) filter.patientId = query.patientId;
   }
-  if (typeof query.patientId === 'string' && query.patientId) filter.patientId = query.patientId;
   if (typeof query.status === 'string' && query.status) filter.status = query.status;
 
   const [items, totalItems] = await Promise.all([

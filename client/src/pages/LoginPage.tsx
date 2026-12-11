@@ -43,14 +43,14 @@ export const LoginPage: React.FC = () => {
   return (
     <AuthLayout
       title="Sign in to MetroCare HMS"
-      subtitle="Enter your authorized hospital credentials to access your workspace."
+      subtitle="Sign in with your Patient or Hospital Staff account to manage appointments and care."
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         {serverError && <Alert variant="error">{serverError}</Alert>}
 
         <Input
           label="Username or Email"
-          placeholder="dr.sarah or admin@metrocare.hms"
+          placeholder="your.username or name@email.com"
           autoComplete="username"
           required
           leftIcon={<User className="h-4 w-4" />}
@@ -81,6 +81,18 @@ export const LoginPage: React.FC = () => {
         <Button type="submit" className="w-full" size="lg" isLoading={isSubmitting}>
           Sign In
         </Button>
+
+        <div className="rounded-xl border border-clinical-200/80 bg-clinical-50/50 p-3.5 text-center">
+          <p className="text-xs text-slate-600">
+            New patient booking an appointment?{' '}
+            <Link
+              to="/register"
+              className="font-semibold text-clinical-700 hover:text-clinical-800 hover:underline"
+            >
+              Create Patient Account →
+            </Link>
+          </p>
+        </div>
 
         <div className="border-t border-slate-100 pt-4 text-center">
           <Link

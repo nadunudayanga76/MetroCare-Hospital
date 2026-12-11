@@ -46,6 +46,24 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
   );
 });
 
+export const registerPatient = asyncHandler(async (req: Request, res: Response) => {
+  const result = await authService.registerPatientUser(req.body, req);
+
+  res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, getRefreshCookieOptions());
+  res.cookie(CSRF_COOKIE_NAME, result.csrfToken, getCsrfCookieOptions());
+
+  sendSuccess(
+    req,
+    res,
+    {
+      accessToken: result.accessToken,
+      user: result.user
+    },
+    'Patient account created successfully',
+    201
+  );
+});
+
 export const refresh = asyncHandler(async (req: Request, res: Response) => {
   const rawToken = req.cookies?.[REFRESH_COOKIE_NAME];
   if (!rawToken || typeof rawToken !== 'string') {

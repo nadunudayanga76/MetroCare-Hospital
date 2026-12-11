@@ -309,6 +309,99 @@ export async function getRoleDashboardSummary(req: Request) {
     };
   }
 
+  if (role === ROLE_CODES.PATIENT) {
+    const pid = req.user?.patientId;
+    if (!pid) {
+      return {
+        role,
+        kpis: {
+          upcomingAppointments: 0,
+          totalVisits: 0,
+          verifiedLabReports: 0,
+          activePrescriptions: 0,
+          outstandingBalance: 0
+        },
+        upcomingAppointments: [],
+        recentVisits: [],
+        recentLabRequests: [],
+        recentPrescriptions: [],
+        recentInvoices: []
+      };
+    }
+
+    const [
+      patientProfile,
+      upcomingAppointments,
+      totalVisits,
+      recentVisits,
+      recentLabRequests,
+      recentPrescriptions,
+      recentInvoices
+    ] = await Promise.all([
+      PatientModel.findById(pid)
+        .select('patientId firstName lastName bloodGroup dateOfBirth gender medicalOverview')
+        .lean(),
+      AppointmentModel.find({
+        patientId: pid,
+        status: { $in: ['Scheduled', 'Confirmed', 'Checked In', 'In Progress'] }
+      })
+        .sort({ scheduledStart: 1 })
+        .limit(8)
+        .populate({ path: 'doctorId', populate: { path: 'userId', select: 'firstName lastName' } })
+        .populate('departmentId', 'name')
+        .lean(),
+      OutpatientVisitModel.countDocuments({ patientId: pid }),
+      OutpatientVisitModel.find({ patientId: pid })
+        .sort({ visitDate: -1 })
+        .limit(6)
+        .populate({ path: 'doctorId', populate: { path: 'userId', select: 'firstName lastName' } })
+        .populate('departmentId', 'name')
+        .lean(),
+      LabRequestModel.find({ patientId: pid })
+        .sort({ createdAt: -1 })
+        .limit(6)
+        .populate('testId', 'testCode name')
+        .lean(),
+      PrescriptionModel.find({ patientId: pid })
+        .sort({ createdAt: -1 })
+        .limit(6)
+        .populate({ path: 'doctorId', populate: { path: 'userId', select: 'firstName lastName' } })
+        .lean(),
+      InvoiceModel.find({ patientId: pid }).sort({ issueDate: -1 }).limit(6).lean()
+    ]);
+
+    const labIds = recentLabRequests.map((l) => l._id);
+    const labResults = await LabResultModel.find({
+      labRequestId: { $in: labIds },
+      isVerified: true
+    }).lean();
+    const resMap = new Map(labResults.map((r) => [String(r.labRequestId), r]));
+
+    const outstandingBalance = recentInvoices
+      .filter((inv) => ['Pending', 'Partially Paid'].includes(inv.paymentStatus))
+      .reduce((sum, inv) => sum + (inv.balanceAmount || 0), 0);
+
+    return {
+      role,
+      patientProfile,
+      kpis: {
+        upcomingAppointments: upcomingAppointments.length,
+        totalVisits,
+        verifiedLabReports: labResults.length,
+        activePrescriptions: recentPrescriptions.length,
+        outstandingBalance: Math.round(outstandingBalance * 100) / 100
+      },
+      upcomingAppointments,
+      recentVisits,
+      recentLabRequests: recentLabRequests.map((l) => ({
+        ...l,
+        result: resMap.get(String(l._id)) ?? null
+      })),
+      recentPrescriptions,
+      recentInvoices
+    };
+  }
+
   // ACCOUNTANT
   const [paymentTotals, receivablesAgg, byChargeType, byMethod, monthlyRevenue] = await Promise.all([
     PaymentModel.aggregate([{ $group: { _id: '$type', total: { $sum: '$amount' } } }]),

@@ -5,7 +5,8 @@ export const ROLE_CODES = {
   RECEPTIONIST: 'RECEPTIONIST',
   LAB_STAFF: 'LAB_STAFF',
   PHARMACIST: 'PHARMACIST',
-  ACCOUNTANT: 'ACCOUNTANT'
+  ACCOUNTANT: 'ACCOUNTANT',
+  PATIENT: 'PATIENT'
 } as const;
 
 export type RoleCode = (typeof ROLE_CODES)[keyof typeof ROLE_CODES];
@@ -49,5 +50,10 @@ export const ROLE_DEFINITIONS: ReadonlyArray<{
     code: ROLE_CODES.ACCOUNTANT,
     name: 'Accountant',
     description: 'Invoices, consultation/lab/pharmacy/admission billing, payment recording, and revenue reports.'
+  },
+  {
+    code: ROLE_CODES.PATIENT,
+    name: 'Patient',
+    description: 'Self-registered patient portal for booking appointments and viewing personal visits, clinical records, lab results, prescriptions, and invoices.'
   }
 ];

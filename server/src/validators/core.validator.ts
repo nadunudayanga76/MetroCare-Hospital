@@ -149,7 +149,7 @@ export const updateDoctorScheduleSchema = z.object({
 // Appointments
 export const bookAppointmentSchema = z.object({
   body: z.object({
-    patientId: objectId,
+    patientId: objectId.optional(),
     doctorId: objectId,
     scheduledStart: z.string().datetime({ offset: true }).or(z.string().min(10)),
     scheduledEnd: z.string().datetime({ offset: true }).or(z.string().min(10)),

@@ -13,6 +13,8 @@ export interface AuthUser {
   permissions: string[];
   departmentId?: string;
   doctorId?: string;
+  patientId?: string;
+  patientCode?: string;
   employeeId?: string;
 }
 

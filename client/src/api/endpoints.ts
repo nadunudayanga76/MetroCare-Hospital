@@ -4,6 +4,7 @@ export const API_ENDPOINTS = {
   PUBLIC_OVERVIEW: '/public/overview',
   AUTH: {
     LOGIN: '/auth/login',
+    REGISTER_PATIENT: '/auth/register-patient',
     REFRESH: '/auth/refresh',
     LOGOUT: '/auth/logout',
     LOGOUT_ALL: '/auth/logout-all',

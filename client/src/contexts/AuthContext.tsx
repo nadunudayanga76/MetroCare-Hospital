@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { setAccessToken } from '@/api/axiosClient';
 import { useIdleTimeout } from '@/hooks/useIdleTimeout';
-import { authService } from '@/services/auth.service';
+import { authService, RegisterPatientPayload } from '@/services/auth.service';
 import { AuthUser } from '@/types/auth.types';
 import { useToast } from './ToastContext';
 
@@ -10,6 +10,7 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   isInitializing: boolean;
   login: (identifier: string, password: string) => Promise<AuthUser>;
+  registerPatient: (payload: RegisterPatientPayload) => Promise<AuthUser>;
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -50,6 +51,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = useCallback(async (identifier: string, password: string): Promise<AuthUser> => {
     const res = await authService.login(identifier, password);
+    setAccessToken(res.accessToken);
+    setUser(res.user);
+    return res.user;
+  }, []);
+
+  const registerPatient = useCallback(async (payload: RegisterPatientPayload): Promise<AuthUser> => {
+    const res = await authService.registerPatient(payload);
     setAccessToken(res.accessToken);
     setUser(res.user);
     return res.user;
@@ -104,12 +112,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isAuthenticated: Boolean(user),
       isInitializing,
       login,
+      registerPatient,
       logout,
       logoutAll,
       refreshUser,
       hasPermission
     }),
-    [user, isInitializing, login, logout, logoutAll, refreshUser, hasPermission]
+    [user, isInitializing, login, registerPatient, logout, logoutAll, refreshUser, hasPermission]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

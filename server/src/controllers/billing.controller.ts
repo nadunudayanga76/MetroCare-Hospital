@@ -9,12 +9,12 @@ export const getUnbilledCharges = asyncHandler(async (req: Request, res: Respons
 });
 
 export const listInvoices = asyncHandler(async (req: Request, res: Response) => {
-  const result = await billingService.listInvoices(req.query as Record<string, unknown>);
+  const result = await billingService.listInvoices(req.query as Record<string, unknown>, req);
   sendSuccess(req, res, result.items, 'Invoices retrieved', 200, result.pagination);
 });
 
 export const getInvoice = asyncHandler(async (req: Request, res: Response) => {
-  const detail = await billingService.getInvoiceDetail(req.params.id);
+  const detail = await billingService.getInvoiceDetail(req.params.id, req);
   sendSuccess(req, res, detail, 'Invoice details retrieved');
 });
 
@@ -29,7 +29,7 @@ export const cancelInvoice = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const listPayments = asyncHandler(async (req: Request, res: Response) => {
-  const result = await billingService.listPayments(req.query as Record<string, unknown>);
+  const result = await billingService.listPayments(req.query as Record<string, unknown>, req);
   sendSuccess(req, res, result.items, 'Payments retrieved', 200, result.pagination);
 });
 

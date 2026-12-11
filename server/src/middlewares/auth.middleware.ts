@@ -4,6 +4,7 @@ import { ERROR_CODES } from '../constants/errorCodes';
 import { PermissionKey } from '../constants/permissions';
 import { RoleCode } from '../constants/roles';
 import { DoctorModel } from '../models/Doctor.model';
+import { PatientModel } from '../models/Patient.model';
 import { IPermission } from '../models/Permission.model';
 import { IRole } from '../models/Role.model';
 import { UserModel } from '../models/User.model';
@@ -89,6 +90,13 @@ export async function authenticate(
         ? await DoctorModel.findOne({ userId: user._id }).select('_id').lean()
         : null;
 
+    const patientProfile =
+      role.code === 'PATIENT'
+        ? await PatientModel.findOne({ userId: user._id, isDeleted: false })
+            .select('_id patientId')
+            .lean()
+        : null;
+
     req.user = {
       userId: String(user._id),
       username: user.username,
@@ -101,6 +109,8 @@ export async function authenticate(
       permissions,
       departmentId: user.departmentId ? String(user.departmentId) : undefined,
       doctorId: doctorProfile ? String(doctorProfile._id) : undefined,
+      patientId: patientProfile ? String(patientProfile._id) : undefined,
+      patientCode: patientProfile?.patientId,
       tokenVersion: user.tokenVersion
     };
 

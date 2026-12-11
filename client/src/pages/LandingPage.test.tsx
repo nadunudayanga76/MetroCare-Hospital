@@ -35,7 +35,7 @@ vi.mock('@/api/axiosClient', () => ({
 }));
 
 describe('LandingPage', () => {
-  it('renders editorial hero, services toggle, doctors section, and Staff Portal Login links', () => {
+  it('renders editorial hero, services toggle, doctors section, Login and Patient Sign Up links', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
@@ -49,8 +49,11 @@ describe('LandingPage', () => {
     expect(screen.getByText(/services we provide/i)).toBeInTheDocument();
     expect(screen.getByText(/meet our specialist doctors/i)).toBeInTheDocument();
 
-    const loginLinks = screen.getAllByRole('link', { name: /staff portal login/i });
+    const loginLinks = screen.getAllByRole('link', { name: /^login$/i });
     expect(loginLinks[0]).toHaveAttribute('href', '/login');
+
+    const registerLink = screen.getByRole('link', { name: /create patient account/i });
+    expect(registerLink).toHaveAttribute('href', '/register');
 
     // Expandable 12-module directory button works
     fireEvent.click(screen.getByRole('button', { name: /view all 12 hms modules/i }));
