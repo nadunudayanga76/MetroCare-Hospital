@@ -416,7 +416,7 @@ export async function createInvoice(
         invoiceId: invoice._id,
         ...it
       })),
-      session ? { session } : undefined
+      session ? { session, ordered: true } : undefined
     );
 
     await recordAuditLog({
