@@ -6,6 +6,8 @@ import { DepartmentModel } from '../models/Department.model';
 import { DoctorModel } from '../models/Doctor.model';
 import { LaboratoryTestModel } from '../models/LaboratoryTest.model';
 import { WardModel } from '../models/Ward.model';
+import { answerHospitalQuestion } from '../services/assistant.service';
+import { BadRequestError } from '../utils/AppError';
 import { sendSuccess } from '../utils/apiResponse';
 import { asyncHandler } from '../utils/asyncHandler';
 
@@ -80,4 +82,17 @@ export const getPublicHospitalOverview = asyncHandler(async (req: Request, res: 
     },
     'Public hospital overview retrieved'
   );
+});
+
+export const askHospitalAssistant = asyncHandler(async (req: Request, res: Response) => {
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (!message) {
+    throw new BadRequestError('Please type a question for the MetroCare assistant');
+  }
+  if (message.length > 500) {
+    throw new BadRequestError('Question must be 500 characters or fewer');
+  }
+
+  const result = await answerHospitalQuestion(message);
+  sendSuccess(req, res, result, 'Assistant response generated');
 });

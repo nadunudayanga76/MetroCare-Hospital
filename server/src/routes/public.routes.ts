@@ -1,6 +1,7 @@
 import { Router } from 'express';
-import { getPublicHospitalOverview } from '../controllers/public.controller';
+import { askHospitalAssistant, getPublicHospitalOverview } from '../controllers/public.controller';
 
 export const publicRouter = Router();
 
 publicRouter.get('/overview', getPublicHospitalOverview);
+publicRouter.post('/assistant', askHospitalAssistant);

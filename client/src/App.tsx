@@ -1,6 +1,7 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
+import { HospitalSupportWidget } from '@/components/common/HospitalSupportWidget';
 import { ErrorBoundary } from '@/components/feedback/ErrorBoundary';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { ToastProvider } from '@/contexts/ToastContext';
@@ -24,6 +25,7 @@ export const App: React.FC = () => {
           <AuthProvider>
             <BrowserRouter>
               <AppRouter />
+              <HospitalSupportWidget />
             </BrowserRouter>
           </AuthProvider>
         </ToastProvider>

@@ -265,5 +265,18 @@ describe('Phase 05 — Core Hospital Modules Integration', () => {
         admissionReason: 'Telemetry monitoring'
       });
     expect(adm2Res.status).toBe(201);
+
+    // 4. Public Live Hospital Support Assistant returns live doctors, booking steps & hotline
+    const askDocs = await request(app)
+      .post('/api/v1/public/assistant')
+      .send({ message: 'Show me all specialist doctors' });
+    expect(askDocs.status).toBe(200);
+    expect(askDocs.body.data.reply).toContain('Cardiology');
+
+    const askCall = await request(app)
+      .post('/api/v1/public/assistant')
+      .send({ message: 'call center hotline number' });
+    expect(askCall.status).toBe(200);
+    expect(askCall.body.data.reply).toContain('+94 11 269 1111');
   });
 });
