@@ -20,6 +20,7 @@ import {
   UnbilledCharge
 } from '@/services/pharmacyBilling.service';
 import { formatCurrency, formatDate, formatDateTime } from '@/utils/formatters';
+import { printInvoicePdf } from '@/utils/printInvoicePdf';
 
 export const BillingPage: React.FC = () => {
   const { user } = useAuth();
@@ -578,8 +579,13 @@ export const BillingPage: React.FC = () => {
             <Button variant="outline" onClick={() => setViewInvoiceId(null)}>
               Close
             </Button>
-            <Button leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>
-              Print Invoice / Receipt
+            <Button
+              variant="clinical"
+              leftIcon={<Printer className="h-4 w-4" />}
+              disabled={!detail}
+              onClick={() => detail && printInvoicePdf(detail)}
+            >
+              Print / Save PDF
             </Button>
           </>
         }
@@ -588,79 +594,133 @@ export const BillingPage: React.FC = () => {
           <p className="py-8 text-center text-sm text-slate-500">Loading invoice...</p>
         ) : (
           <div className="space-y-4 text-sm">
-            <div className="flex items-start justify-between border-b border-slate-200 pb-3">
-              <div>
-                <h3 className="font-display text-lg font-bold text-navy-900">
-                  MetroCare General Hospital
-                </h3>
-                <p className="font-mono text-xs text-slate-500">
-                  {detail.invoiceNumber} • Issued {formatDate(detail.issueDate)}
+            {/* Branded Deep Navy + Medical Teal Header Preview */}
+            <div className="overflow-hidden rounded-xl border border-navy-800">
+              <div className="flex flex-wrap items-start justify-between gap-3 bg-navy-900 px-5 py-4 text-white">
+                <div>
+                  <h3 className="font-display text-lg font-extrabold tracking-tight text-white">
+                    MetroCare <span className="text-clinical-400">Hospital Colombo</span>
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-slate-300">
+                    No. 250, Ward Place, Colombo 07 • +94 11 269 1111 • care@metrocare.lk
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="font-mono text-sm font-bold text-clinical-300">
+                    {detail.invoiceNumber}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-300">
+                    Issued {formatDate(detail.issueDate)}
+                  </p>
+                  <div className="mt-1.5">
+                    <StatusBadge status={detail.paymentStatus} />
+                  </div>
+                </div>
+              </div>
+              <div className="h-1 bg-gradient-to-r from-clinical-600 via-clinical-400 to-sky-500" />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-clinical-700">
+                  Billed To
                 </p>
+                <p className="mt-1 text-sm font-bold text-navy-900">
+                  {detail.patientId?.firstName} {detail.patientId?.lastName}
+                </p>
+                <p className="font-mono text-slate-600">{detail.patientId?.patientId}</p>
+                <p className="text-slate-600">{detail.patientId?.contactNumber}</p>
               </div>
-              <StatusBadge status={detail.paymentStatus} />
+              <div className="rounded-xl border border-clinical-200 bg-clinical-50/50 p-3.5 text-xs">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-clinical-700">
+                  Payment Summary
+                </p>
+                <div className="mt-1 space-y-1 tabular-nums">
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Total Amount</span>
+                    <span className="font-bold text-navy-900">
+                      {formatCurrency(detail.totalAmount)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Paid</span>
+                    <span className="font-bold text-emerald-700">
+                      {formatCurrency(detail.paidAmount)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Balance Due</span>
+                    <span className="font-bold text-navy-900">
+                      {formatCurrency(detail.balanceAmount)}
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div className="rounded-lg bg-slate-50 p-3 text-xs">
-              <p className="text-slate-500">Billed To</p>
-              <p className="font-semibold text-slate-900">
-                {detail.patientId?.firstName} {detail.patientId?.lastName} ({detail.patientId?.patientId})
-              </p>
-              <p className="text-slate-600">{detail.patientId?.contactNumber}</p>
-            </div>
-
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-2">Description</th>
-                  <th className="py-2">Type</th>
-                  <th className="py-2 text-right">Qty</th>
-                  <th className="py-2 text-right">Unit Price</th>
-                  <th className="py-2 text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {(detail.items ?? []).map((it, idx) => (
-                  <tr key={idx}>
-                    <td className="py-2 font-medium text-slate-900">{it.description}</td>
-                    <td className="py-2 text-slate-600">{it.chargeType}</td>
-                    <td className="py-2 text-right tabular-nums">{it.quantity}</td>
-                    <td className="py-2 text-right tabular-nums">{formatCurrency(it.unitPrice)}</td>
-                    <td className="py-2 text-right font-semibold tabular-nums">
-                      {formatCurrency(it.lineTotal)}
-                    </td>
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="bg-navy-900 text-white">
+                    <th className="px-3 py-2.5 font-semibold">Description</th>
+                    <th className="px-3 py-2.5 font-semibold">Category</th>
+                    <th className="px-3 py-2.5 text-right font-semibold">Qty</th>
+                    <th className="px-3 py-2.5 text-right font-semibold">Unit Price</th>
+                    <th className="px-3 py-2.5 text-right font-semibold">Line Total</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(detail.items ?? []).map((it, idx) => (
+                    <tr key={idx} className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}>
+                      <td className="px-3 py-2.5 font-medium text-navy-900">{it.description}</td>
+                      <td className="px-3 py-2.5">
+                        <Badge variant="info">{it.chargeType}</Badge>
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{it.quantity}</td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-slate-700">
+                        {formatCurrency(it.unitPrice)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap font-semibold tabular-nums text-navy-900">
+                        {formatCurrency(it.lineTotal)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-            <div className="ml-auto max-w-xs space-y-1 border-t border-slate-200 pt-3 text-xs tabular-nums">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Subtotal</span>
-                <span>{formatCurrency(detail.subtotal)}</span>
-              </div>
-              {detail.discountAmount > 0 && (
-                <div className="flex justify-between text-emerald-700">
-                  <span>Discount</span>
-                  <span>-{formatCurrency(detail.discountAmount)}</span>
-                </div>
-              )}
-              {detail.taxAmount > 0 && (
+            <div className="ml-auto max-w-xs overflow-hidden rounded-xl border border-slate-200 text-xs tabular-nums">
+              <div className="space-y-1 p-3">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Tax</span>
-                  <span>{formatCurrency(detail.taxAmount)}</span>
+                  <span className="text-slate-500">Subtotal</span>
+                  <span>{formatCurrency(detail.subtotal)}</span>
                 </div>
-              )}
-              <div className="flex justify-between border-t border-slate-200 pt-1.5 text-sm font-bold text-navy-900">
+                {detail.discountAmount > 0 && (
+                  <div className="flex justify-between text-emerald-700">
+                    <span>Discount</span>
+                    <span>-{formatCurrency(detail.discountAmount)}</span>
+                  </div>
+                )}
+                {detail.taxAmount > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Tax</span>
+                    <span>{formatCurrency(detail.taxAmount)}</span>
+                  </div>
+                )}
+              </div>
+              <div className="flex justify-between bg-navy-900 px-3 py-2.5 text-sm font-bold text-white">
                 <span>Total Amount</span>
                 <span>{formatCurrency(detail.totalAmount)}</span>
               </div>
-              <div className="flex justify-between text-emerald-700">
-                <span>Paid</span>
-                <span>{formatCurrency(detail.paidAmount)}</span>
-              </div>
-              <div className="flex justify-between font-bold text-slate-900">
-                <span>Balance Due</span>
-                <span>{formatCurrency(detail.balanceAmount)}</span>
+              <div className="space-y-1 bg-slate-50 p-3">
+                <div className="flex justify-between font-semibold text-emerald-700">
+                  <span>Paid</span>
+                  <span>{formatCurrency(detail.paidAmount)}</span>
+                </div>
+                <div className="flex justify-between font-bold text-navy-900">
+                  <span>Balance Due</span>
+                  <span>{formatCurrency(detail.balanceAmount)}</span>
+                </div>
               </div>
             </div>
 
