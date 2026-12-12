@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -8,12 +8,15 @@ import {
   BriefcaseMedical,
   CalendarDays,
   CheckCircle2,
+  Clock,
+  CreditCard,
   DollarSign,
   FlaskConical,
   Pill,
   Receipt,
   Stethoscope,
-  Users
+  Users,
+  XCircle
 } from 'lucide-react';
 import {
   Area,
@@ -37,10 +40,13 @@ import { PageHeader } from '@/components/data-display/PageHeader';
 import { StatCard } from '@/components/data-display/StatCard';
 import { Alert, Spinner } from '@/components/feedback/Feedback';
 import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/contexts/ToastContext';
+import { PatientPayModal, PayableInvoiceSummary } from '@/modules/billing/PatientPayModal';
 import {
   DoctorConsultationModal,
   QueueVisitItem
 } from '@/modules/emr/DoctorConsultationModal';
+import { pharmacyBillingService } from '@/services/pharmacyBilling.service';
 import { staffAnalyticsService } from '@/services/staffAnalytics.service';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
 
@@ -48,7 +54,27 @@ const CHART_COLORS = ['#0F2942', '#0D9488', '#0284C7', '#D97706', '#15803D', '#D
 
 export const RoleDashboardPage: React.FC = () => {
   const { user } = useAuth();
+  const toast = useToast();
+  const queryClient = useQueryClient();
   const [activeConsultVisit, setActiveConsultVisit] = useState<QueueVisitItem | null>(null);
+  const [patientPayInvoice, setPatientPayInvoice] = useState<PayableInvoiceSummary | null>(null);
+
+  const verifyPaymentMutation = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: 'Approve' | 'Reject' }) =>
+      pharmacyBillingService.verifyPayment(id, decision),
+    onSuccess: (_, vars) => {
+      toast.success(
+        vars.decision === 'Approve' ? 'Payment Verified & Approved' : 'Payment Declined',
+        vars.decision === 'Approve'
+          ? 'Invoice balance updated and patient notified.'
+          : 'Patient has been notified that the submission was declined.'
+      );
+      void queryClient.invalidateQueries({ queryKey: ['role-dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['payments'] });
+    },
+    onError: (err) => toast.error('Verification Failed', extractApiErrorMessage(err))
+  });
 
   const query = useQuery({
     queryKey: ['role-dashboard', user?.roleCode],
@@ -145,6 +171,25 @@ export const RoleDashboardPage: React.FC = () => {
       balanceAmount: number;
       paymentStatus: string;
       issueDate: string;
+    }>;
+    pendingVerificationPayments?: Array<{
+      _id: string;
+      receiptNumber: string;
+      amount: number;
+      paymentMethod: string;
+      transactionReference?: string;
+      paymentDate: string;
+      invoiceId?: { _id: string; invoiceNumber: string };
+    }>;
+    pendingVerifications?: Array<{
+      _id: string;
+      receiptNumber: string;
+      amount: number;
+      paymentMethod: string;
+      transactionReference?: string;
+      paymentDate: string;
+      invoiceId?: { _id: string; invoiceNumber: string; balanceAmount: number };
+      patientId?: { patientId: string; firstName: string; lastName: string };
     }>;
   };
 
@@ -597,22 +642,53 @@ export const RoleDashboardPage: React.FC = () => {
           </Card>
 
           <Card className="lg:col-span-5">
-            <CardHeader title="Recent Invoices & Bills" description="Your billing and payment history" />
+            <CardHeader title="Recent Invoices & Bills" description="Pay pending bills online for accountant verification" />
+            {(data.pendingVerificationPayments ?? []).length > 0 && (
+              <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-900">
+                <p className="flex items-center gap-1.5 font-semibold">
+                  <Clock className="h-3.5 w-3.5 text-amber-700" />
+                  {data.pendingVerificationPayments!.length} Payment(s) Awaiting Accountant Verification
+                </p>
+                {data.pendingVerificationPayments!.map((pp) => (
+                  <p key={pp._id} className="mt-1 text-[11px] text-amber-800">
+                    {pp.invoiceId?.invoiceNumber} • {formatCurrency(pp.amount)} ({pp.paymentMethod}, Ref:{' '}
+                    <span className="font-mono">{pp.transactionReference}</span>)
+                  </p>
+                ))}
+              </div>
+            )}
             {(data.recentInvoices ?? []).length === 0 ? (
               <p className="py-6 text-center text-sm text-slate-500">No invoices generated yet.</p>
             ) : (
               <div className="divide-y divide-slate-100">
-                {data.recentInvoices!.map((inv) => (
-                  <div key={inv._id} className="flex items-center justify-between py-3 text-xs">
-                    <div>
-                      <p className="font-mono font-semibold text-navy-900">{inv.invoiceNumber}</p>
-                      <p className="text-slate-500">
-                        Total {formatCurrency(inv.totalAmount)} • Due {formatCurrency(inv.balanceAmount)}
-                      </p>
+                {data.recentInvoices!.map((inv) => {
+                  const hasPending = (data.pendingVerificationPayments ?? []).some(
+                    (pp) => pp.invoiceId?._id === inv._id
+                  );
+                  return (
+                    <div key={inv._id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs">
+                      <div>
+                        <p className="font-mono font-semibold text-navy-900">{inv.invoiceNumber}</p>
+                        <p className="text-slate-500">
+                          Total {formatCurrency(inv.totalAmount)} • Due {formatCurrency(inv.balanceAmount)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={inv.paymentStatus} />
+                        {inv.balanceAmount > 0 && inv.paymentStatus !== 'Cancelled' && (
+                          <Button
+                            size="sm"
+                            variant="clinical"
+                            leftIcon={<CreditCard className="h-3.5 w-3.5" />}
+                            onClick={() => setPatientPayInvoice(inv)}
+                          >
+                            {hasPending ? 'Pay Remaining' : 'Pay Now'}
+                          </Button>
+                        )}
+                      </div>
                     </div>
-                    <StatusBadge status={inv.paymentStatus} />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Card>
@@ -666,6 +742,11 @@ export const RoleDashboardPage: React.FC = () => {
             )}
           </Card>
         </div>
+
+        <PatientPayModal
+          invoice={patientPayInvoice}
+          onClose={() => setPatientPayInvoice(null)}
+        />
       </div>
     );
   }
@@ -673,11 +754,12 @@ export const RoleDashboardPage: React.FC = () => {
   // 8. ACCOUNTANT DASHBOARD
   const byCharge = data.charts?.byChargeType ?? [];
   const revMonthly = data.charts?.monthlyRevenue ?? [];
+  const pendingVerifs = data.pendingVerifications ?? [];
   return (
     <div className="space-y-6">
       <PageHeader
         title="Hospital Finance & Billing Dashboard"
-        description="Real-time revenue collections, receivables tracking, and service-line billing breakdowns."
+        description="Real-time revenue collections, patient payment verifications, receivables tracking, and service-line billing breakdowns."
         actions={
           <div className="flex gap-2">
             <Link to="/billing"><Button variant="clinical">Manage Invoices</Button></Link>
@@ -685,11 +767,73 @@ export const RoleDashboardPage: React.FC = () => {
           </div>
         }
       />
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard title="Net Collected Revenue" value={formatCurrency(k.totalCollected)} icon={<DollarSign className="h-5 w-5" />} accent="emerald" />
         <StatCard title="Outstanding Receivables" value={formatCurrency(k.outstandingReceivables)} icon={<Receipt className="h-5 w-5" />} accent="amber" />
         <StatCard title="Open / Partial Invoices" value={k.openInvoicesCount} icon={<Activity className="h-5 w-5" />} accent="navy" />
+        <StatCard
+          title="Pending Verifications"
+          value={k.pendingVerificationsCount ?? pendingVerifs.length}
+          subtitle="Patient portal payments"
+          icon={<Clock className="h-5 w-5" />}
+          accent={pendingVerifs.length > 0 ? 'amber' : 'clinical'}
+        />
       </div>
+
+      {pendingVerifs.length > 0 && (
+        <Card className="border-amber-200 bg-amber-50/40">
+          <CardHeader
+            title="Patient Payments Awaiting Accountant Verification"
+            description="Review transaction references submitted via the Patient Portal and approve or decline."
+          />
+          <div className="divide-y divide-amber-200/70">
+            {pendingVerifs.map((p) => (
+              <div
+                key={p._id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+              >
+                <div>
+                  <p className="font-semibold text-navy-900">
+                    {p.patientId?.firstName} {p.patientId?.lastName}{' '}
+                    <span className="font-mono text-xs text-slate-500">
+                      ({p.patientId?.patientId})
+                    </span>{' '}
+                    — <span className="text-emerald-700">{formatCurrency(p.amount)}</span>
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    Invoice <span className="font-mono font-semibold">{p.invoiceId?.invoiceNumber}</span> •{' '}
+                    {p.paymentMethod} • Ref:{' '}
+                    <span className="font-mono font-semibold text-navy-900">
+                      {p.transactionReference || 'N/A'}
+                    </span>{' '}
+                    • {formatDateTime(p.paymentDate)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="clinical"
+                    leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                    isLoading={verifyPaymentMutation.isPending}
+                    onClick={() => verifyPaymentMutation.mutate({ id: p._id, decision: 'Approve' })}
+                  >
+                    Verify &amp; Approve
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    leftIcon={<XCircle className="h-3.5 w-3.5" />}
+                    isLoading={verifyPaymentMutation.isPending}
+                    onClick={() => verifyPaymentMutation.mutate({ id: p._id, decision: 'Reject' })}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="Billed Revenue by Department / Service" />

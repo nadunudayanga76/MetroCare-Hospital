@@ -7,7 +7,9 @@ import { validateRequest } from '../middlewares/validate.middleware';
 import {
   createInvoiceSchema,
   recordPaymentSchema,
-  refundPaymentSchema
+  refundPaymentSchema,
+  submitPatientPaymentSchema,
+  verifyPaymentSchema
 } from '../validators/pharmacyBilling.validator';
 
 export const invoiceRouter = Router();
@@ -41,6 +43,18 @@ paymentRouter.post(
   authorizePermission(PERMISSIONS.PAYMENTS_RECORD),
   validateRequest(recordPaymentSchema),
   billingController.recordPayment
+);
+paymentRouter.post(
+  '/patient-submit',
+  authorizePermission(PERMISSIONS.PAYMENTS_READ),
+  validateRequest(submitPatientPaymentSchema),
+  billingController.submitPatientPayment
+);
+paymentRouter.patch(
+  '/:id/verify',
+  authorizePermission(PERMISSIONS.PAYMENTS_RECORD),
+  validateRequest(verifyPaymentSchema),
+  billingController.verifyPatientPayment
 );
 paymentRouter.post(
   '/:id/refund',

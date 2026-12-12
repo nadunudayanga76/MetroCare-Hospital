@@ -118,3 +118,25 @@ export const refundPaymentSchema = z.object({
     reason: z.string().trim().min(5, 'Refund reason is required').max(300)
   })
 });
+
+export const submitPatientPaymentSchema = z.object({
+  body: z.object({
+    invoiceId: objectId,
+    amount: z.coerce.number().positive('Payment amount must be greater than zero'),
+    paymentMethod: z.enum(PAYMENT_METHODS),
+    transactionReference: z
+      .string()
+      .trim()
+      .min(3, 'Enter a valid transaction or bank slip reference')
+      .max(120),
+    notes: z.string().trim().max(500).optional()
+  })
+});
+
+export const verifyPaymentSchema = z.object({
+  params: idParam,
+  body: z.object({
+    decision: z.enum(['Approve', 'Reject']),
+    reason: z.string().trim().max(300).optional()
+  })
+});

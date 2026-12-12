@@ -72,6 +72,7 @@ export async function getRoleDashboardSummary(req: Request) {
       }),
       MedicineModel.countDocuments({ isActive: true, expiryDate: { $lte: expiryHorizon } }),
       PaymentModel.aggregate([
+        { $match: { verificationStatus: { $nin: ['Pending Verification', 'Rejected'] } } },
         { $group: { _id: '$type', total: { $sum: '$amount' } } }
       ]),
       InvoiceModel.aggregate([
@@ -79,7 +80,12 @@ export async function getRoleDashboardSummary(req: Request) {
         { $group: { _id: null, totalBalance: { $sum: '$balanceAmount' } } }
       ]),
       PaymentModel.aggregate([
-        { $match: { type: 'Payment' } },
+        {
+          $match: {
+            type: 'Payment',
+            verificationStatus: { $nin: ['Pending Verification', 'Rejected'] }
+          }
+        },
         {
           $group: {
             _id: { $dateToString: { format: '%Y-%m', date: '$paymentDate' } },
@@ -336,7 +342,8 @@ export async function getRoleDashboardSummary(req: Request) {
       recentVisits,
       recentLabRequests,
       recentPrescriptions,
-      recentInvoices
+      recentInvoices,
+      pendingVerificationPayments
     ] = await Promise.all([
       PatientModel.findById(pid)
         .select('patientId firstName lastName bloodGroup dateOfBirth gender medicalOverview')
@@ -367,7 +374,14 @@ export async function getRoleDashboardSummary(req: Request) {
         .limit(6)
         .populate({ path: 'doctorId', populate: { path: 'userId', select: 'firstName lastName' } })
         .lean(),
-      InvoiceModel.find({ patientId: pid }).sort({ issueDate: -1 }).limit(6).lean()
+      InvoiceModel.find({ patientId: pid }).sort({ issueDate: -1 }).limit(6).lean(),
+      PaymentModel.find({
+        patientId: pid,
+        verificationStatus: 'Pending Verification'
+      })
+        .sort({ paymentDate: -1 })
+        .populate('invoiceId', 'invoiceNumber')
+        .lean()
     ]);
 
     const labIds = recentLabRequests.map((l) => l._id);
@@ -398,13 +412,24 @@ export async function getRoleDashboardSummary(req: Request) {
         result: resMap.get(String(l._id)) ?? null
       })),
       recentPrescriptions,
-      recentInvoices
+      recentInvoices,
+      pendingVerificationPayments
     };
   }
 
   // ACCOUNTANT
-  const [paymentTotals, receivablesAgg, byChargeType, byMethod, monthlyRevenue] = await Promise.all([
-    PaymentModel.aggregate([{ $group: { _id: '$type', total: { $sum: '$amount' } } }]),
+  const [
+    paymentTotals,
+    receivablesAgg,
+    byChargeType,
+    byMethod,
+    monthlyRevenue,
+    pendingVerifications
+  ] = await Promise.all([
+    PaymentModel.aggregate([
+      { $match: { verificationStatus: { $nin: ['Pending Verification', 'Rejected'] } } },
+      { $group: { _id: '$type', total: { $sum: '$amount' } } }
+    ]),
     InvoiceModel.aggregate([
       { $match: { paymentStatus: { $in: ['Pending', 'Partially Paid'] } } },
       { $group: { _id: null, totalBalance: { $sum: '$balanceAmount' }, count: { $sum: 1 } } }
@@ -413,11 +438,21 @@ export async function getRoleDashboardSummary(req: Request) {
       { $group: { _id: '$chargeType', total: { $sum: '$lineTotal' } } }
     ]),
     PaymentModel.aggregate([
-      { $match: { type: 'Payment' } },
+      {
+        $match: {
+          type: 'Payment',
+          verificationStatus: { $nin: ['Pending Verification', 'Rejected'] }
+        }
+      },
       { $group: { _id: '$paymentMethod', total: { $sum: '$amount' }, count: { $sum: 1 } } }
     ]),
     PaymentModel.aggregate([
-      { $match: { type: 'Payment' } },
+      {
+        $match: {
+          type: 'Payment',
+          verificationStatus: { $nin: ['Pending Verification', 'Rejected'] }
+        }
+      },
       {
         $group: {
           _id: { $dateToString: { format: '%Y-%m', date: '$paymentDate' } },
@@ -426,7 +461,13 @@ export async function getRoleDashboardSummary(req: Request) {
       },
       { $sort: { _id: 1 } },
       { $limit: 12 }
-    ])
+    ]),
+    PaymentModel.find({ verificationStatus: 'Pending Verification' })
+      .sort({ paymentDate: -1 })
+      .limit(15)
+      .populate('invoiceId', 'invoiceNumber totalAmount balanceAmount')
+      .populate('patientId', 'patientId firstName lastName')
+      .lean()
   ]);
 
   const totalCollected =
@@ -438,8 +479,10 @@ export async function getRoleDashboardSummary(req: Request) {
     kpis: {
       totalCollected: Math.round(totalCollected * 100) / 100,
       outstandingReceivables: Math.round((receivablesAgg[0]?.totalBalance ?? 0) * 100) / 100,
-      openInvoicesCount: receivablesAgg[0]?.count ?? 0
+      openInvoicesCount: receivablesAgg[0]?.count ?? 0,
+      pendingVerificationsCount: pendingVerifications.length
     },
+    pendingVerifications,
     charts: {
       byChargeType: byChargeType.map((c) => ({
         name: c._id,

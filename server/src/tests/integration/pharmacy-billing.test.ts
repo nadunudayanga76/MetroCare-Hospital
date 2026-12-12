@@ -282,5 +282,81 @@ describe('Phase 07 — Pharmacy Inventory & Server-Priced Billing Integration', 
     expect(pay2.status).toBe(201);
     expect(pay2.body.data.invoice.paymentStatus).toBe('Paid');
     expect(pay2.body.data.invoice.balanceAmount).toBe(0);
+
+    // 4. Patient Portal Online Payment -> Accountant Verification workflow
+    const regPatientRes = await request(app)
+      .post('/api/v1/auth/register-patient')
+      .send({
+        username: 'portalpayer',
+        email: 'portalpayer@example.com',
+        password: 'Patient@2026!',
+        firstName: 'Portal',
+        lastName: 'Payer',
+        dateOfBirth: '1994-03-15',
+        gender: 'Male',
+        contactNumber: '+94 77 555 8899',
+        emergencyContact: { name: 'Kin', relationship: 'Sibling', phone: '+94 77 111 2222' }
+      });
+    expect(regPatientRes.status).toBe(201);
+    const portalPatientToken = regPatientRes.body.data.accessToken as string;
+    const portalPatientId = regPatientRes.body.data.user.patientId as string;
+
+    // Accountant generates manual service invoice ($120) for portal patient
+    const portalInvRes = await request(app)
+      .post('/api/v1/invoices')
+      .set('Authorization', `Bearer ${acctToken}`)
+      .send({
+        patientId: portalPatientId,
+        items: [
+          {
+            chargeType: 'Other',
+            referenceModel: 'Manual',
+            description: 'Outpatient Service Package',
+            quantity: 1,
+            manualUnitPrice: 120
+          }
+        ]
+      });
+    expect(portalInvRes.status).toBe(201);
+    const portalInvoiceId = portalInvRes.body.data._id;
+
+    // Patient submits online payment from Patient Dashboard
+    const submitRes = await request(app)
+      .post('/api/v1/payments/patient-submit')
+      .set('Authorization', `Bearer ${portalPatientToken}`)
+      .send({
+        invoiceId: portalInvoiceId,
+        amount: 120,
+        paymentMethod: 'Bank Transfer',
+        transactionReference: 'BOC-2026-998877'
+      });
+    expect(submitRes.status).toBe(201);
+    expect(submitRes.body.data.verificationStatus).toBe('Pending Verification');
+    const pendingPaymentId = submitRes.body.data._id;
+
+    // Invoice MUST still be Pending until Accountant verifies
+    const invBeforeVerify = await request(app)
+      .get(`/api/v1/invoices/${portalInvoiceId}`)
+      .set('Authorization', `Bearer ${portalPatientToken}`);
+    expect(invBeforeVerify.status).toBe(200);
+    expect(invBeforeVerify.body.data.paymentStatus).toBe('Pending');
+    expect(invBeforeVerify.body.data.balanceAmount).toBe(120);
+
+    // Patient MUST be blocked from approving their own payment
+    const selfApproveDenied = await request(app)
+      .patch(`/api/v1/payments/${pendingPaymentId}/verify`)
+      .set('Authorization', `Bearer ${portalPatientToken}`)
+      .send({ decision: 'Approve' });
+    expect(selfApproveDenied.status).toBe(403);
+
+    // Accountant verifies & approves -> Invoice settles to Paid
+    const verifyRes = await request(app)
+      .patch(`/api/v1/payments/${pendingPaymentId}/verify`)
+      .set('Authorization', `Bearer ${acctToken}`)
+      .send({ decision: 'Approve' });
+    expect(verifyRes.status).toBe(200);
+    expect(verifyRes.body.data.payment.verificationStatus).toBe('Verified');
+    expect(verifyRes.body.data.invoice.paymentStatus).toBe('Paid');
+    expect(verifyRes.body.data.invoice.balanceAmount).toBe(0);
   });
 });

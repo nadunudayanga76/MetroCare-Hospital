@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CreditCard, FileText, Plus, Printer } from 'lucide-react';
+import { CheckCircle2, CreditCard, FileText, Plus, Printer, XCircle } from 'lucide-react';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Badge, StatusBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
@@ -9,7 +9,9 @@ import { Modal } from '@/components/common/Modal';
 import { ColumnDef, DataTable } from '@/components/data-display/DataTable';
 import { PageHeader } from '@/components/data-display/PageHeader';
 import { PermissionGate } from '@/components/guards/ProtectedRoute';
+import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
+import { PatientPayModal, PayableInvoiceSummary } from '@/modules/billing/PatientPayModal';
 import { coreService } from '@/services/core.service';
 import {
   InvoiceRow,
@@ -20,11 +22,14 @@ import {
 import { formatCurrency, formatDate, formatDateTime } from '@/utils/formatters';
 
 export const BillingPage: React.FC = () => {
+  const { user } = useAuth();
+  const isPatient = user?.roleCode === 'PATIENT';
   const toast = useToast();
   const queryClient = useQueryClient();
 
   const [tab, setTab] = useState<'invoices' | 'payments'>('invoices');
   const [statusFilter, setStatusFilter] = useState('');
+  const [patientPayInvoice, setPatientPayInvoice] = useState<PayableInvoiceSummary | null>(null);
 
   // Generate invoice modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -51,8 +56,28 @@ export const BillingPage: React.FC = () => {
 
   const paymentsQuery = useQuery({
     queryKey: ['payments'],
-    queryFn: () => pharmacyBillingService.listPayments({ limit: 50 }),
-    enabled: tab === 'payments'
+    queryFn: () => pharmacyBillingService.listPayments({ limit: 50 })
+  });
+
+  const pendingVerificationCount = (paymentsQuery.data?.data ?? []).filter(
+    (p) => p.verificationStatus === 'Pending Verification'
+  ).length;
+
+  const verifyPaymentMutation = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: 'Approve' | 'Reject' }) =>
+      pharmacyBillingService.verifyPayment(id, decision),
+    onSuccess: (_, vars) => {
+      toast.success(
+        vars.decision === 'Approve' ? 'Payment Verified & Approved' : 'Payment Declined',
+        vars.decision === 'Approve'
+          ? 'Invoice balance updated and receipt verified.'
+          : 'Payment submission marked as rejected.'
+      );
+      void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['payments'] });
+      void queryClient.invalidateQueries({ queryKey: ['role-dashboard'] });
+    },
+    onError: (err) => toast.error('Verification Failed', extractApiErrorMessage(err))
   });
 
   const patientsQuery = useQuery({
@@ -183,19 +208,30 @@ export const BillingPage: React.FC = () => {
             View
           </Button>
           {r.balanceAmount > 0 && r.paymentStatus !== 'Cancelled' && (
-            <PermissionGate permission="payments:record">
+            isPatient ? (
               <Button
                 size="sm"
                 variant="clinical"
                 leftIcon={<CreditCard className="h-3.5 w-3.5" />}
-                onClick={() => {
-                  setPayTarget(r);
-                  setPayAmount(String(r.balanceAmount));
-                }}
+                onClick={() => setPatientPayInvoice(r)}
               >
-                Record Payment
+                Pay Now
               </Button>
-            </PermissionGate>
+            ) : (
+              <PermissionGate permission="payments:record">
+                <Button
+                  size="sm"
+                  variant="clinical"
+                  leftIcon={<CreditCard className="h-3.5 w-3.5" />}
+                  onClick={() => {
+                    setPayTarget(r);
+                    setPayAmount(String(r.balanceAmount));
+                  }}
+                >
+                  Record Payment
+                </Button>
+              </PermissionGate>
+            )
           )}
         </div>
       )
@@ -206,7 +242,18 @@ export const BillingPage: React.FC = () => {
     { key: 'receipt', header: 'Receipt #', render: (r) => <span className="font-mono text-xs font-semibold text-navy-900">{r.receiptNumber}</span> },
     { key: 'invoice', header: 'Invoice #', render: (r) => <span className="font-mono text-xs">{r.invoiceId?.invoiceNumber}</span> },
     { key: 'patient', header: 'Patient', render: (r) => `${r.patientId?.firstName} ${r.patientId?.lastName}` },
-    { key: 'method', header: 'Method', render: (r) => <Badge variant="info">{r.paymentMethod}</Badge> },
+    {
+      key: 'method',
+      header: 'Method & Ref',
+      render: (r) => (
+        <div>
+          <Badge variant="info">{r.paymentMethod}</Badge>
+          {r.transactionReference && (
+            <p className="mt-0.5 font-mono text-[11px] text-slate-500">{r.transactionReference}</p>
+          )}
+        </div>
+      )
+    },
     {
       key: 'amount',
       header: 'Amount',
@@ -218,7 +265,59 @@ export const BillingPage: React.FC = () => {
         </span>
       )
     },
-    { key: 'date', header: 'Date', render: (r) => <span className="text-xs text-slate-600">{formatDateTime(r.paymentDate)}</span> }
+    {
+      key: 'verification',
+      header: 'Verification',
+      render: (r) => {
+        const status = r.verificationStatus || 'Verified';
+        return (
+          <Badge
+            variant={
+              status === 'Verified'
+                ? 'success'
+                : status === 'Pending Verification'
+                  ? 'warning'
+                  : 'danger'
+            }
+          >
+            {status}
+          </Badge>
+        );
+      }
+    },
+    { key: 'date', header: 'Date', render: (r) => <span className="text-xs text-slate-600">{formatDateTime(r.paymentDate)}</span> },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      render: (r) =>
+        r.verificationStatus === 'Pending Verification' ? (
+          <PermissionGate permission="payments:record">
+            <div className="inline-flex gap-1.5">
+              <Button
+                size="sm"
+                variant="clinical"
+                leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                isLoading={verifyPaymentMutation.isPending}
+                onClick={() => verifyPaymentMutation.mutate({ id: r._id, decision: 'Approve' })}
+              >
+                Approve
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                leftIcon={<XCircle className="h-3.5 w-3.5" />}
+                isLoading={verifyPaymentMutation.isPending}
+                onClick={() => verifyPaymentMutation.mutate({ id: r._id, decision: 'Reject' })}
+              >
+                Reject
+              </Button>
+            </div>
+          </PermissionGate>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        )
+    }
   ];
 
   const detail = invoiceDetailQuery.data;
@@ -250,11 +349,16 @@ export const BillingPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setTab('payments')}
-          className={`rounded-lg px-4 py-2 text-sm font-medium ${
+          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium ${
             tab === 'payments' ? 'bg-navy-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'
           }`}
         >
-          Payment Receipts Ledger
+          <span>Payment Receipts Ledger</span>
+          {pendingVerificationCount > 0 && (
+            <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-white">
+              {pendingVerificationCount} Pending
+            </span>
+          )}
         </button>
       </div>
 
@@ -580,6 +684,11 @@ export const BillingPage: React.FC = () => {
           </div>
         )}
       </Modal>
+
+      <PatientPayModal
+        invoice={patientPayInvoice}
+        onClose={() => setPatientPayInvoice(null)}
+      />
     </div>
   );
 };

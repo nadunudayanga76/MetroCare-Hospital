@@ -82,12 +82,24 @@ export interface InvoiceRow {
 export interface PaymentRow {
   _id: string;
   receiptNumber: string;
-  invoiceId: { _id: string; invoiceNumber: string; totalAmount: number; paymentStatus: string };
+  invoiceId: {
+    _id: string;
+    invoiceNumber: string;
+    totalAmount: number;
+    balanceAmount?: number;
+    paymentStatus: string;
+  };
   patientId: { _id: string; patientId: string; firstName: string; lastName: string };
   amount: number;
   type: 'Payment' | 'Refund';
   paymentMethod: string;
   transactionReference?: string;
+  notes?: string;
+  verificationStatus?: 'Pending Verification' | 'Verified' | 'Rejected';
+  submittedByRole?: 'PATIENT' | 'STAFF';
+  verifiedBy?: { firstName: string; lastName: string } | null;
+  verifiedAt?: string | null;
+  rejectionReason?: string;
   paymentDate: string;
   recordedBy?: { firstName: string; lastName: string };
 }
@@ -190,6 +202,23 @@ export const pharmacyBillingService = {
   },
   async recordPayment(payload: Record<string, unknown>) {
     const res = await axiosClient.post(API_ENDPOINTS.PAYMENTS, payload);
+    return res.data.data;
+  },
+  async submitPatientPayment(payload: {
+    invoiceId: string;
+    amount: number;
+    paymentMethod: string;
+    transactionReference: string;
+    notes?: string;
+  }) {
+    const res = await axiosClient.post(`${API_ENDPOINTS.PAYMENTS}/patient-submit`, payload);
+    return res.data.data;
+  },
+  async verifyPayment(paymentId: string, decision: 'Approve' | 'Reject', reason?: string) {
+    const res = await axiosClient.patch(`${API_ENDPOINTS.PAYMENTS}/${paymentId}/verify`, {
+      decision,
+      reason: reason || undefined
+    });
     return res.data.data;
   }
 };

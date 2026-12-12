@@ -38,6 +38,20 @@ export const recordPayment = asyncHandler(async (req: Request, res: Response) =>
   sendSuccess(req, res, result, 'Payment recorded successfully', 201);
 });
 
+export const submitPatientPayment = asyncHandler(async (req: Request, res: Response) => {
+  const payment = await billingService.submitPatientPayment(req.body, req);
+  sendSuccess(req, res, payment, 'Payment submitted and awaiting accountant verification', 201);
+});
+
+export const verifyPatientPayment = asyncHandler(async (req: Request, res: Response) => {
+  const result = await billingService.verifyPatientPayment(req.params.id, req.body, req);
+  const msg =
+    req.body.decision === 'Approve'
+      ? 'Payment verified and invoice updated'
+      : 'Payment submission declined';
+  sendSuccess(req, res, result, msg);
+});
+
 export const refundPayment = asyncHandler(async (req: Request, res: Response) => {
   const result = await billingService.refundPayment(req.params.id, req.body, req);
   sendSuccess(req, res, result, 'Payment refunded');

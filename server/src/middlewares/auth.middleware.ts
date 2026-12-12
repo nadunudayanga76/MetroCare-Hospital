@@ -115,7 +115,9 @@ export async function authenticate(
     };
 
     // Update lastActivityAt asynchronously without blocking request latency
-    void UserModel.updateOne({ _id: user._id }, { $set: { lastActivityAt: new Date() } }).exec();
+    void UserModel.updateOne({ _id: user._id }, { $set: { lastActivityAt: new Date() } })
+      .exec()
+      .catch(() => undefined);
 
     next();
   } catch (error) {

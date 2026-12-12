@@ -11,6 +11,8 @@ import { OutpatientVisitModel } from '../models/OutpatientVisit.model';
 import { PatientModel } from '../models/Patient.model';
 import { PaymentModel } from '../models/Payment.model';
 import { PrescriptionModel } from '../models/Prescription.model';
+import { RoleModel } from '../models/Role.model';
+import { UserModel } from '../models/User.model';
 import { invoiceRepository } from '../repositories/invoice.repository';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/AppError';
 import { buildPaginationMeta } from '../utils/apiResponse';
@@ -18,6 +20,7 @@ import { generateSequentialId } from '../utils/idGenerator';
 import { parsePagination } from '../utils/pagination';
 import { runInTransaction } from '../utils/transaction';
 import { recordAuditLog } from './audit.service';
+import { createNotification } from './notification.service';
 
 function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
@@ -462,15 +465,19 @@ export async function listPayments(query: Record<string, unknown>, req?: Request
   if (typeof query.paymentMethod === 'string' && query.paymentMethod) {
     filter.paymentMethod = query.paymentMethod;
   }
+  if (typeof query.verificationStatus === 'string' && query.verificationStatus) {
+    filter.verificationStatus = query.verificationStatus;
+  }
 
   const [items, totalItems] = await Promise.all([
     PaymentModel.find(filter)
       .sort({ paymentDate: -1 })
       .skip(skip)
       .limit(limit)
-      .populate('invoiceId', 'invoiceNumber totalAmount paymentStatus')
+      .populate('invoiceId', 'invoiceNumber totalAmount balanceAmount paymentStatus')
       .populate('patientId', 'patientId firstName lastName')
       .populate('recordedBy', 'firstName lastName')
+      .populate('verifiedBy', 'firstName lastName')
       .lean(),
     PaymentModel.countDocuments(filter)
   ]);
@@ -616,5 +623,232 @@ export async function refundPayment(
     });
 
     return { refund: refund.toObject(), invoice: invoice.toObject() };
+  });
+}
+
+/**
+ * Step 7A: Patient submits an online payment from their Patient Portal.
+ * The payment starts in 'Pending Verification' so an Accountant must verify it
+ * before the invoice is settled and the visit is completed.
+ */
+export async function submitPatientPayment(
+  input: {
+    invoiceId: string;
+    amount: number;
+    paymentMethod: PaymentMethod;
+    transactionReference: string;
+    notes?: string;
+  },
+  req: Request
+) {
+  if (req.user?.roleCode !== ROLE_CODES.PATIENT || !req.user.patientId) {
+    throw new ForbiddenError('Only logged-in Patients may submit portal payments through this endpoint');
+  }
+
+  const invoice = await InvoiceModel.findById(input.invoiceId);
+  if (!invoice) throw new NotFoundError('Invoice not found');
+
+  if (String(invoice.patientId) !== req.user.patientId) {
+    throw new ForbiddenError('You can only submit payments for your own invoices');
+  }
+
+  if (invoice.paymentStatus === 'Cancelled' || invoice.paymentStatus === 'Refunded') {
+    throw new BadRequestError(`Cannot submit payment on a '${invoice.paymentStatus}' invoice`);
+  }
+  if (invoice.paymentStatus === 'Paid' || invoice.balanceAmount <= 0) {
+    throw new BadRequestError('This invoice is already paid in full');
+  }
+
+  const amount = roundMoney(input.amount);
+  if (amount <= 0) throw new BadRequestError('Payment amount must be greater than zero');
+
+  // Guard against submitting more than remaining balance across pending submissions
+  const pendingAgg = await PaymentModel.aggregate([
+    {
+      $match: {
+        invoiceId: invoice._id,
+        type: 'Payment',
+        verificationStatus: 'Pending Verification'
+      }
+    },
+    { $group: { _id: null, pendingTotal: { $sum: '$amount' } } }
+  ]);
+  const alreadyPending = roundMoney(pendingAgg[0]?.pendingTotal ?? 0);
+  const availableToSubmit = roundMoney(invoice.balanceAmount - alreadyPending);
+
+  if (amount > roundMoney(availableToSubmit + 0.001)) {
+    throw new BadRequestError(
+      alreadyPending > 0
+        ? `You already have $${alreadyPending} pending accountant verification. Maximum additional amount is $${Math.max(0, availableToSubmit)}.`
+        : `Payment amount ($${amount}) exceeds remaining balance ($${invoice.balanceAmount})`
+    );
+  }
+
+  const receiptNumber = await generateSequentialId('RCP', 6, true);
+  const payment = await PaymentModel.create({
+    receiptNumber,
+    invoiceId: invoice._id,
+    patientId: invoice.patientId,
+    amount,
+    type: 'Payment',
+    paymentMethod: input.paymentMethod,
+    transactionReference: input.transactionReference.trim(),
+    paymentDate: new Date(),
+    notes: input.notes?.trim(),
+    verificationStatus: 'Pending Verification',
+    submittedByRole: 'PATIENT',
+    recordedBy: req.user.userId
+  });
+
+  // Notify active Accountants so they can verify & approve the patient's payment
+  const accountantRole = await RoleModel.findOne({ code: ROLE_CODES.ACCOUNTANT }).select('_id').lean();
+  if (accountantRole) {
+    const accountants = await UserModel.find({ roleId: accountantRole._id, isActive: true })
+      .select('_id')
+      .lean();
+    await Promise.all(
+      accountants.map((acc) =>
+        createNotification({
+          recipientUserId: String(acc._id),
+          type: 'PAYMENT_RECORDED',
+          title: `Patient Payment Pending Verification (${receiptNumber})`,
+          message: `${req.user!.firstName} ${req.user!.lastName} submitted $${amount.toFixed(2)} via ${input.paymentMethod} (Ref: ${input.transactionReference.trim()}) for ${invoice.invoiceNumber}.`,
+          resourceType: 'Payment',
+          resourceId: String(payment._id)
+        })
+      )
+    );
+  }
+
+  await recordAuditLog({
+    req,
+    action: 'PAYMENT_SUBMITTED_BY_PATIENT',
+    resourceType: 'Payment',
+    resourceId: String(payment._id),
+    metadata: {
+      receiptNumber,
+      invoiceNumber: invoice.invoiceNumber,
+      amount,
+      paymentMethod: input.paymentMethod
+    }
+  });
+
+  return payment.toObject();
+}
+
+/**
+ * Step 7B: Accountant verifies (Approves or Rejects) a patient-submitted payment.
+ * Approving updates the Invoice balance atomically and auto-completes the linked Visit when Paid.
+ */
+export async function verifyPatientPayment(
+  paymentId: string,
+  input: { decision: 'Approve' | 'Reject'; reason?: string },
+  req: Request
+) {
+  return runInTransaction(async (session) => {
+    const payment = await PaymentModel.findById(paymentId).session(session);
+    if (!payment) throw new NotFoundError('Payment submission not found');
+
+    if (payment.verificationStatus !== 'Pending Verification') {
+      throw new BadRequestError(`Payment has already been '${payment.verificationStatus}'`);
+    }
+
+    const invoice = await InvoiceModel.findById(payment.invoiceId).session(session);
+    if (!invoice) throw new NotFoundError('Associated invoice not found');
+
+    const patient = await PatientModel.findById(invoice.patientId).select('userId').session(session).lean();
+
+    if (input.decision === 'Reject') {
+      payment.verificationStatus = 'Rejected';
+      payment.verifiedBy = req.user!.userId as never;
+      payment.verifiedAt = new Date();
+      payment.rejectionReason = input.reason?.trim() || 'Payment reference could not be verified by accounts desk';
+      await payment.save(session ? { session } : undefined);
+
+      if (patient?.userId) {
+        await createNotification({
+          recipientUserId: String(patient.userId),
+          type: 'PAYMENT_RECORDED',
+          title: `Payment Declined (${invoice.invoiceNumber})`,
+          message: `Your payment submission (${payment.receiptNumber}) was not approved: ${payment.rejectionReason}`,
+          resourceType: 'Invoice',
+          resourceId: String(invoice._id)
+        });
+      }
+
+      await recordAuditLog({
+        req,
+        action: 'PAYMENT_REJECTED',
+        resourceType: 'Payment',
+        resourceId: String(payment._id),
+        metadata: { receiptNumber: payment.receiptNumber, reason: payment.rejectionReason }
+      });
+
+      return { payment: payment.toObject(), invoice: invoice.toObject() };
+    }
+
+    // Approve decision
+    if (invoice.paymentStatus === 'Cancelled' || invoice.paymentStatus === 'Refunded') {
+      throw new BadRequestError(`Cannot verify payment for a '${invoice.paymentStatus}' invoice`);
+    }
+    if (payment.amount > roundMoney(invoice.balanceAmount + 0.001)) {
+      throw new BadRequestError(
+        `Submitted amount ($${payment.amount}) exceeds current remaining balance ($${invoice.balanceAmount})`
+      );
+    }
+
+    payment.verificationStatus = 'Verified';
+    payment.verifiedBy = req.user!.userId as never;
+    payment.verifiedAt = new Date();
+    await payment.save(session ? { session } : undefined);
+
+    invoice.paidAmount = roundMoney(invoice.paidAmount + payment.amount);
+    invoice.balanceAmount = roundMoney(Math.max(0, invoice.totalAmount - invoice.paidAmount));
+    invoice.paymentStatus = invoice.balanceAmount === 0 ? 'Paid' : 'Partially Paid';
+    await invoice.save(session ? { session } : undefined);
+
+    // Step 8 Automation: Mark linked outpatient visit & appointment Completed once settled
+    if (invoice.paymentStatus === 'Paid') {
+      if (invoice.outpatientVisitId) {
+        await OutpatientVisitModel.updateOne(
+          { _id: invoice.outpatientVisitId, status: { $ne: 'Cancelled' } },
+          { $set: { status: 'Completed' } },
+          session ? { session } : undefined
+        );
+      }
+      if (invoice.appointmentId) {
+        await AppointmentModel.updateOne(
+          { _id: invoice.appointmentId, status: { $nin: ['Cancelled', 'No Show'] } },
+          { $set: { status: 'Completed' } },
+          session ? { session } : undefined
+        );
+      }
+    }
+
+    if (patient?.userId) {
+      await createNotification({
+        recipientUserId: String(patient.userId),
+        type: 'PAYMENT_RECORDED',
+        title: `Payment Verified — Receipt ${payment.receiptNumber}`,
+        message: `Your payment of $${payment.amount.toFixed(2)} for ${invoice.invoiceNumber} has been verified. Invoice status: ${invoice.paymentStatus}.`,
+        resourceType: 'Invoice',
+        resourceId: String(invoice._id)
+      });
+    }
+
+    await recordAuditLog({
+      req,
+      action: 'PAYMENT_VERIFIED',
+      resourceType: 'Payment',
+      resourceId: String(payment._id),
+      metadata: {
+        receiptNumber: payment.receiptNumber,
+        invoiceNumber: invoice.invoiceNumber,
+        amount: payment.amount,
+        invoiceStatus: invoice.paymentStatus
+      }
+    });
+
+    return { payment: payment.toObject(), invoice: invoice.toObject() };
   });
 }
