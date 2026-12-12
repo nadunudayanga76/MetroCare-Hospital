@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileEdit, FilePlus2, HeartPulse, Pill } from 'lucide-react';
+import { FileEdit, FilePlus2, FileText, HeartPulse, Pill, Printer } from 'lucide-react';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Badge, StatusBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
@@ -31,6 +31,7 @@ export const MedicalRecordsPage: React.FC = () => {
 
   // Modals
   const [createEmrOpen, setCreateEmrOpen] = useState(false);
+  const [reportTarget, setReportTarget] = useState<MedicalRecordItem | null>(null);
   const [amendTarget, setAmendTarget] = useState<MedicalRecordItem | null>(null);
   const [createRxOpen, setCreateRxOpen] = useState(false);
   const [createNurseOpen, setCreateNurseOpen] = useState(false);
@@ -243,24 +244,34 @@ export const MedicalRecordsPage: React.FC = () => {
       header: 'Actions',
       align: 'right',
       render: (r) => (
-        <PermissionGate permission="emr:amend">
+        <div className="inline-flex items-center gap-1.5">
           <Button
             size="sm"
-            variant="outline"
-            leftIcon={<FileEdit className="h-3.5 w-3.5" />}
-            onClick={() => {
-              setAmendTarget(r);
-              setAmendForm({
-                reason: '',
-                changesSummary: '',
-                treatmentPlan: r.treatmentPlan || '',
-                doctorNotes: r.doctorNotes || ''
-              });
-            }}
+            variant="ghost"
+            leftIcon={<FileText className="h-3.5 w-3.5" />}
+            onClick={() => setReportTarget(r)}
           >
-            Amend
+            Report
           </Button>
-        </PermissionGate>
+          <PermissionGate permission="emr:amend">
+            <Button
+              size="sm"
+              variant="outline"
+              leftIcon={<FileEdit className="h-3.5 w-3.5" />}
+              onClick={() => {
+                setAmendTarget(r);
+                setAmendForm({
+                  reason: '',
+                  changesSummary: '',
+                  treatmentPlan: r.treatmentPlan || '',
+                  doctorNotes: r.doctorNotes || ''
+                });
+              }}
+            >
+              Amend
+            </Button>
+          </PermissionGate>
+        </div>
       )
     }
   ];
@@ -636,6 +647,133 @@ export const MedicalRecordsPage: React.FC = () => {
             <Textarea label="Care Actions Performed" value={nurseForm.careActions} onChange={(e) => setNurseForm({ ...nurseForm, careActions: e.target.value })} />
           </div>
         </div>
+      </Modal>
+
+      {/* Printable Clinical Medical Report Modal */}
+      <Modal
+        isOpen={Boolean(reportTarget)}
+        onClose={() => setReportTarget(null)}
+        title={`Medical Consultation Report — ${reportTarget?.recordNumber || ''}`}
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setReportTarget(null)}>
+              Close
+            </Button>
+            <Button
+              variant="clinical"
+              leftIcon={<Printer className="h-4 w-4" />}
+              onClick={() => window.print()}
+            >
+              Print Medical Report
+            </Button>
+          </>
+        }
+      >
+        {reportTarget && (
+          <div className="space-y-4 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div>
+                <p className="font-bold text-navy-900">MetroCare Hospital Colombo</p>
+                <p className="text-xs text-slate-500">
+                  No. 250, Ward Place, Colombo 07 • +94 11 269 1111
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="font-mono text-xs font-bold text-navy-900">
+                  {reportTarget.recordNumber}
+                </p>
+                <Badge variant="info">Version v{reportTarget.version}</Badge>
+              </div>
+            </div>
+
+            <div className="grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-2">
+              <div>
+                <p className="text-xs text-slate-500">Patient</p>
+                <p className="font-semibold text-navy-900">
+                  {reportTarget.patientId?.firstName} {reportTarget.patientId?.lastName}
+                </p>
+                <p className="font-mono text-xs text-slate-500">
+                  {reportTarget.patientId?.patientId}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Attending Physician</p>
+                <p className="font-semibold text-navy-900">
+                  Dr. {reportTarget.doctorId?.userId?.firstName}{' '}
+                  {reportTarget.doctorId?.userId?.lastName}
+                </p>
+                <p className="text-xs text-slate-500">{formatDateTime(reportTarget.visitDate)}</p>
+              </div>
+            </div>
+
+            {reportTarget.vitals && (
+              <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs sm:grid-cols-4">
+                <div>
+                  <span className="text-slate-500">BP:</span>{' '}
+                  <strong>{reportTarget.vitals.bloodPressure || '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">HR:</span>{' '}
+                  <strong>
+                    {reportTarget.vitals.heartRate ? `${reportTarget.vitals.heartRate} bpm` : '—'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">Temp:</span>{' '}
+                  <strong>
+                    {reportTarget.vitals.temperatureC ? `${reportTarget.vitals.temperatureC} °C` : '—'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">SpO2:</span>{' '}
+                  <strong>{reportTarget.vitals.spo2 ? `${reportTarget.vitals.spo2}%` : '—'}</strong>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Chief Complaint
+                </p>
+                <p className="mt-0.5 text-slate-800">{reportTarget.chiefComplaint}</p>
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Clinical Diagnoses
+                </p>
+                <ul className="mt-1 space-y-1">
+                  {(reportTarget.diagnoses ?? []).map((d, i) => (
+                    <li key={i} className="font-medium text-navy-900">
+                      • {d.code ? `[${d.code}] ` : ''}
+                      {d.description}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {reportTarget.treatmentPlan && (
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Treatment Plan
+                  </p>
+                  <p className="mt-0.5 text-slate-700">{reportTarget.treatmentPlan}</p>
+                </div>
+              )}
+
+              {reportTarget.doctorNotes && (
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Doctor Notes
+                  </p>
+                  <p className="mt-0.5 text-slate-700">{reportTarget.doctorNotes}</p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

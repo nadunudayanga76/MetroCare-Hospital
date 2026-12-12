@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, CheckCircle2, Clock, List, Plus, Printer, XCircle } from 'lucide-react';
+import { CalendarClock, CalendarDays, CheckCircle2, Clock, List, Plus, Printer, XCircle } from 'lucide-react';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { StatusBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
@@ -47,6 +47,12 @@ export const AppointmentsPage: React.FC = () => {
   // Cancel modal state
   const [cancelTarget, setCancelTarget] = useState<AppointmentItem | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+
+  // Reschedule modal state
+  const [rescheduleTarget, setRescheduleTarget] = useState<AppointmentItem | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [rescheduleSlot, setRescheduleSlot] = useState<{ start: string; end: string } | null>(null);
+  const [rescheduleNote, setRescheduleNote] = useState('');
 
   const appointmentsQuery = useQuery({
     queryKey: ['appointments', { page, statusFilter, viewMode, calendarDate }],
@@ -97,6 +103,12 @@ export const AppointmentsPage: React.FC = () => {
     queryKey: ['doctor-slots', doctorId, slotDate],
     queryFn: () => coreService.getAvailableSlots(doctorId, slotDate),
     enabled: bookOpen && Boolean(doctorId && slotDate)
+  });
+
+  const rescheduleSlotsQuery = useQuery({
+    queryKey: ['doctor-reschedule-slots', rescheduleTarget?.doctorId?._id, rescheduleDate],
+    queryFn: () => coreService.getAvailableSlots(rescheduleTarget!.doctorId._id, rescheduleDate),
+    enabled: Boolean(rescheduleTarget?.doctorId?._id && rescheduleDate)
   });
 
   const effectivePatientId = isPatient ? user?.patientId || '' : patientId;
@@ -153,6 +165,30 @@ export const AppointmentsPage: React.FC = () => {
       void queryClient.invalidateQueries({ queryKey: ['appointments'] });
     },
     onError: (err) => toast.error('Cancellation Failed', extractApiErrorMessage(err))
+  });
+
+  const rescheduleMutation = useMutation({
+    mutationFn: () => {
+      if (!rescheduleTarget || !rescheduleSlot) {
+        throw new Error('Select a new available time slot');
+      }
+      return coreService.rescheduleAppointment(rescheduleTarget._id, {
+        scheduledStart: rescheduleSlot.start,
+        scheduledEnd: rescheduleSlot.end,
+        note: rescheduleNote.trim() || undefined
+      });
+    },
+    onSuccess: (updated) => {
+      toast.success(
+        'Appointment Rescheduled',
+        `${updated.appointmentNumber} moved to ${formatDateTime(updated.scheduledStart)}.`
+      );
+      setRescheduleTarget(null);
+      setRescheduleSlot(null);
+      setRescheduleNote('');
+      void queryClient.invalidateQueries({ queryKey: ['appointments'] });
+    },
+    onError: (err) => toast.error('Reschedule Failed', extractApiErrorMessage(err))
   });
 
   const groupedByHour = useMemo(() => {
@@ -226,6 +262,24 @@ export const AppointmentsPage: React.FC = () => {
                   onClick={() => statusMutation.mutate({ id: row._id, status: nextStatus })}
                 >
                   {nextStatus}
+                </Button>
+              </PermissionGate>
+            )}
+            {canCancel && (
+              <PermissionGate permission="appointments:reschedule">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-navy-700 hover:bg-navy-50"
+                  leftIcon={<CalendarClock className="h-3.5 w-3.5" />}
+                  onClick={() => {
+                    setRescheduleTarget(row);
+                    setRescheduleDate(new Date(row.scheduledStart).toISOString().slice(0, 10));
+                    setRescheduleSlot(null);
+                    setRescheduleNote('');
+                  }}
+                >
+                  Reschedule
                 </Button>
               </PermissionGate>
             )}
@@ -593,6 +647,91 @@ export const AppointmentsPage: React.FC = () => {
           value={cancelReason}
           onChange={(e) => setCancelReason(e.target.value)}
         />
+      </Modal>
+
+      {/* Reschedule Appointment Modal */}
+      <Modal
+        isOpen={Boolean(rescheduleTarget)}
+        onClose={() => setRescheduleTarget(null)}
+        title={`Reschedule ${rescheduleTarget?.appointmentNumber || 'Appointment'}`}
+        description={
+          rescheduleTarget
+            ? `Dr. ${rescheduleTarget.doctorId?.userId?.firstName} ${rescheduleTarget.doctorId?.userId?.lastName} — choose a new available date and slot.`
+            : undefined
+        }
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setRescheduleTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="clinical"
+              disabled={!rescheduleSlot}
+              isLoading={rescheduleMutation.isPending}
+              onClick={() => rescheduleMutation.mutate()}
+            >
+              Confirm Reschedule
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Input
+            label="New Appointment Date (UTC)"
+            type="date"
+            required
+            value={rescheduleDate}
+            onChange={(e) => {
+              setRescheduleDate(e.target.value);
+              setRescheduleSlot(null);
+            }}
+          />
+
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Available Time Slots (UTC)
+            </p>
+            {rescheduleSlotsQuery.isLoading ? (
+              <p className="text-xs text-slate-500">Checking doctor availability...</p>
+            ) : (rescheduleSlotsQuery.data?.slots ?? []).length === 0 ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                {rescheduleSlotsQuery.data?.reason || 'No open slots available on this date.'}
+              </p>
+            ) : (
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {rescheduleSlotsQuery.data!.slots.map((slot) => {
+                  const selected = rescheduleSlot?.start === slot.start;
+                  const timeLabel = new Date(slot.start).toISOString().slice(11, 16);
+                  return (
+                    <button
+                      key={slot.start}
+                      type="button"
+                      disabled={!slot.available}
+                      onClick={() => setRescheduleSlot({ start: slot.start, end: slot.end })}
+                      className={`rounded-lg border px-2 py-2 text-xs font-medium transition-colors ${
+                        !slot.available
+                          ? 'cursor-not-allowed border-slate-100 bg-slate-100 text-slate-400 line-through'
+                          : selected
+                            ? 'border-clinical-600 bg-clinical-600 text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-clinical-400 hover:bg-clinical-50'
+                      }`}
+                    >
+                      {timeLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <Input
+            label="Reschedule Note (Optional)"
+            placeholder="Reason for rescheduling..."
+            value={rescheduleNote}
+            onChange={(e) => setRescheduleNote(e.target.value)}
+          />
+        </div>
       </Modal>
     </div>
   );
