@@ -87,6 +87,7 @@ Hospital Management System (HMS)/
 
 ## Complete Engineering Documentation
 
+- [End-to-End Hospital Patient Journey Workflow](./docs/PATIENT_JOURNEY_WORKFLOW.md)
 - [Requirements Analysis & Module Breakdown](./docs/REQUIREMENTS_ANALYSIS.md)
 - [System Architecture & Directory Blueprint](./docs/PROJECT_ARCHITECTURE.md)
 - [MongoDB Atlas Database Design](./docs/DATABASE_DESIGN.md)
