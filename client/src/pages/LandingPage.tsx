@@ -418,7 +418,7 @@ export const LandingPage: React.FC = () => {
             <Link to={isAuthenticated ? '/dashboard' : '/login'}>
               <Button
                 variant="primary"
-                className="rounded-full px-5"
+                className="rounded-full px-5 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:bg-clinical-600 hover:shadow-md hover:shadow-clinical-600/25 active:translate-y-0"
                 leftIcon={<LogIn className="h-4 w-4" />}
               >
                 {isAuthenticated && user ? `${user.roleName} Portal` : 'Login'}
@@ -484,25 +484,35 @@ export const LandingPage: React.FC = () => {
             platform.
           </p>
 
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <Link to={isAuthenticated ? '/dashboard' : '/login'}>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3.5">
+            <Link to={isAuthenticated ? '/dashboard' : '/login'} className="group">
               <Button
                 size="lg"
-                className="rounded-full px-7"
-                rightIcon={<ArrowRight className="h-4 w-4" />}
+                className="rounded-full px-7 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:bg-clinical-600 hover:shadow-lg hover:shadow-clinical-600/25 active:translate-y-0"
+                rightIcon={
+                  <ArrowRight className="h-4 w-4 transition-transform duration-300 ease-out group-hover:translate-x-1" />
+                }
               >
                 {isAuthenticated ? 'Open My Portal' : 'Book Appointment / Login'}
               </Button>
             </Link>
             {!isAuthenticated ? (
               <Link to="/register">
-                <Button variant="outline" size="lg" className="rounded-full px-6">
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="rounded-full border-navy-200 bg-white px-6 text-navy-900 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-clinical-600 hover:bg-clinical-50 hover:text-clinical-700 hover:shadow-md hover:shadow-clinical-600/15 active:translate-y-0"
+                >
                   Create Patient Account
                 </Button>
               </Link>
             ) : (
               <a href="#services">
-                <Button variant="outline" size="lg" className="rounded-full px-6">
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="rounded-full border-navy-200 bg-white px-6 text-navy-900 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-clinical-600 hover:bg-clinical-50 hover:text-clinical-700 hover:shadow-md hover:shadow-clinical-600/15 active:translate-y-0"
+                >
                   Explore Hospital Services
                 </Button>
               </a>
