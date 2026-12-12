@@ -419,7 +419,7 @@ export const LaboratoryPage: React.FC = () => {
           <Input label="Test Name" required placeholder="Complete Blood Count" value={testForm.name} onChange={(e) => setTestForm({ ...testForm, name: e.target.value })} />
           <Input label="Category" required value={testForm.category} onChange={(e) => setTestForm({ ...testForm, category: e.target.value })} />
           <Input label="Specimen Type" required value={testForm.specimenType} onChange={(e) => setTestForm({ ...testForm, specimenType: e.target.value })} />
-          <Input label="Price (USD)" type="number" step="0.01" required value={testForm.price} onChange={(e) => setTestForm({ ...testForm, price: e.target.value })} />
+          <Input label="Price (LKR)" type="number" step="0.01" required value={testForm.price} onChange={(e) => setTestForm({ ...testForm, price: e.target.value })} />
           <Input label="Turnaround (Hours)" type="number" value={testForm.turnaroundHours} onChange={(e) => setTestForm({ ...testForm, turnaroundHours: e.target.value })} />
         </div>
       </Modal>

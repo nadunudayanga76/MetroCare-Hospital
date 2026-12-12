@@ -468,7 +468,7 @@ export const PharmacyPage: React.FC = () => {
           <Input label="Strength" required value={medForm.strength} onChange={(e) => setMedForm({ ...medForm, strength: e.target.value })} />
           <Input label="Batch Number" required placeholder="B-2026-01" value={medForm.batchNumber} onChange={(e) => setMedForm({ ...medForm, batchNumber: e.target.value })} />
           <Input label="Expiry Date" type="date" required value={medForm.expiryDate} onChange={(e) => setMedForm({ ...medForm, expiryDate: e.target.value })} />
-          <Input label="Unit Price (USD)" type="number" step="0.01" required value={medForm.unitPrice} onChange={(e) => setMedForm({ ...medForm, unitPrice: e.target.value })} />
+          <Input label="Unit Price (LKR)" type="number" step="0.01" required value={medForm.unitPrice} onChange={(e) => setMedForm({ ...medForm, unitPrice: e.target.value })} />
           <Input label="Initial Stock Qty" type="number" min={0} required value={medForm.stockQuantity} onChange={(e) => setMedForm({ ...medForm, stockQuantity: e.target.value })} />
           <Input label="Reorder Level" type="number" min={0} required value={medForm.reorderLevel} onChange={(e) => setMedForm({ ...medForm, reorderLevel: e.target.value })} />
         </div>

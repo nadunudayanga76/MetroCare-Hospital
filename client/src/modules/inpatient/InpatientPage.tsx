@@ -512,7 +512,7 @@ export const InpatientPage: React.FC = () => {
             options={(deptsQuery.data?.data ?? []).map((d) => ({ value: d._id, label: d.name }))}
           />
           <Input label="Floor" placeholder="Floor 2" value={wardForm.floor} onChange={(e) => setWardForm({ ...wardForm, floor: e.target.value })} />
-          <Input label="Daily Rate (USD)" type="number" required value={wardForm.dailyRate} onChange={(e) => setWardForm({ ...wardForm, dailyRate: e.target.value })} />
+          <Input label="Daily Rate (LKR)" type="number" required value={wardForm.dailyRate} onChange={(e) => setWardForm({ ...wardForm, dailyRate: e.target.value })} />
         </div>
       </Modal>
 

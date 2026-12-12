@@ -148,21 +148,21 @@ const CARE_SHOWCASE = [
 
 const FALLBACK_DOCTORS = [
   {
-    name: 'Dr. Aarav Patel',
+    name: 'Dr. Chathura Jayawardena',
     specialty: 'Interventional Cardiology',
     department: 'Cardiology',
     image: doctor1Img
   },
   {
-    name: 'Dr. Elena Brooks',
-    specialty: 'Internal Medicine',
-    department: 'Internal Medicine',
+    name: 'Dr. Dilini Wickramasinghe',
+    specialty: 'Consultant Physician (Internal Medicine)',
+    department: 'General Medicine',
     image: doctor2Img
   },
   {
-    name: 'Dr. Kenji Takahashi',
-    specialty: 'Clinical Diagnostics',
-    department: 'Clinical Diagnostics',
+    name: 'Dr. Kasun Bandara',
+    specialty: 'Consultant Pediatrician',
+    department: 'Pediatrics',
     image: doctor3Img
   }
 ];
@@ -170,23 +170,23 @@ const FALLBACK_DOCTORS = [
 const TEAM_FEEDBACKS = [
   {
     quote:
-      'Having real-time appointment conflict checks, append-only EMR history, and instant verified lab notifications inside one workspace has transformed how our physicians deliver patient care.',
-    author: 'Dr. Aarav Patel',
-    role: 'Senior Interventional Cardiologist',
+      'Having real-time appointment conflict checks, append-only EMR history, and instant verified lab notifications inside one workspace has transformed how our consultants deliver patient care.',
+    author: 'Dr. Chathura Jayawardena',
+    role: 'Senior Consultant Cardiologist',
     avatar: doctor1Img
   },
   {
     quote:
-      'Our laboratory technicians track every sample from collection to verification without paper slips, and doctors are alerted the moment critical diagnostic ranges are signed off.',
-    author: 'Daniel Okafor',
-    role: 'Lead Clinical Lab Scientist',
+      'Our laboratory scientists track every specimen from sample collection to verification without paper slips, and doctors are alerted the moment diagnostic reports are signed off.',
+    author: 'Dinesh Lakmal',
+    role: 'Chief Medical Laboratory Technologist',
     avatar: doctor3Img
   },
   {
     quote:
-      'Server-priced invoicing automatically pulls consultations, lab tests, dispensed medicines, and ward stays so our billing desk issues accurate receipts with zero manual discrepancies.',
-    author: 'Dr. Elena Brooks',
-    role: 'Internal Medicine Department Lead',
+      'Server-priced LKR invoicing automatically pulls consultations, lab investigations, dispensed medicines, and ward stays so our billing desk issues accurate receipts with zero discrepancies.',
+    author: 'Dr. Dilini Wickramasinghe',
+    role: 'Consultant Physician, General Medicine',
     avatar: doctor2Img
   }
 ];
@@ -450,12 +450,12 @@ export const LandingPage: React.FC = () => {
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-8 gap-y-2.5 px-4 py-3.5 text-xs font-medium sm:text-sm">
             <span className="inline-flex items-center gap-2">
               <Phone className="h-4 w-4 text-clinical-400" />
-              <span>24/7 Emergency Desk: +1 (800) 555-0199</span>
+              <span>24/7 Emergency Desk: +94 11 269 1111</span>
             </span>
             <span className="hidden text-navy-500 sm:inline">•</span>
             <span className="inline-flex items-center gap-2">
               <Mail className="h-4 w-4 text-clinical-400" />
-              <span>Email: care@metrocare.hms</span>
+              <span>Email: care@metrocare.lk</span>
             </span>
             <span className="hidden text-navy-500 md:inline">•</span>
             <span className="inline-flex items-center gap-2">
@@ -891,11 +891,11 @@ export const LandingPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <span className="inline-flex items-center gap-2">
               <Phone className="h-4 w-4 text-clinical-400" />
-              Call Us: +1 (800) 555-0199
+              Call Us: +94 11 269 1111
             </span>
             <span className="inline-flex items-center gap-2">
               <Mail className="h-4 w-4 text-clinical-400" />
-              Email: care@metrocare.hms
+              Email: care@metrocare.lk
             </span>
           </div>
           <div className="flex items-center gap-2.5">
@@ -962,11 +962,11 @@ export const LandingPage: React.FC = () => {
               <ul className="mt-3 space-y-2 text-xs">
                 <li className="flex items-center gap-2">
                   <Mail className="h-3.5 w-3.5 text-clinical-600" />
-                  <span>care@metrocare.hms</span>
+                  <span>care@metrocare.lk</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Phone className="h-3.5 w-3.5 text-clinical-600" />
-                  <span>+1 (800) 555-0199</span>
+                  <span>+94 11 269 1111</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Globe className="h-3.5 w-3.5 text-clinical-600" />
@@ -974,7 +974,7 @@ export const LandingPage: React.FC = () => {
                 </li>
                 <li className="flex items-center gap-2">
                   <MapPin className="h-3.5 w-3.5 text-clinical-600" />
-                  <span>250 Medical Center Plaza, Tower A</span>
+                  <span>No. 250, Ward Place, Colombo 07, Sri Lanka</span>
                 </li>
               </ul>
             </div>

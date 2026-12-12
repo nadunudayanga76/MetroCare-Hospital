@@ -510,7 +510,7 @@ export async function recordPayment(
     if (amount <= 0) throw new BadRequestError('Payment amount must be greater than zero');
     if (amount > roundMoney(invoice.balanceAmount + 0.001)) {
       throw new BadRequestError(
-        `Payment amount ($${amount}) exceeds remaining balance ($${invoice.balanceAmount})`
+        `Payment amount (LKR ${amount}) exceeds remaining balance (LKR ${invoice.balanceAmount})`
       );
     }
 
@@ -679,8 +679,8 @@ export async function submitPatientPayment(
   if (amount > roundMoney(availableToSubmit + 0.001)) {
     throw new BadRequestError(
       alreadyPending > 0
-        ? `You already have $${alreadyPending} pending accountant verification. Maximum additional amount is $${Math.max(0, availableToSubmit)}.`
-        : `Payment amount ($${amount}) exceeds remaining balance ($${invoice.balanceAmount})`
+        ? `You already have LKR ${alreadyPending} pending accountant verification. Maximum additional amount is LKR ${Math.max(0, availableToSubmit)}.`
+        : `Payment amount (LKR ${amount}) exceeds remaining balance (LKR ${invoice.balanceAmount})`
     );
   }
 
@@ -712,7 +712,7 @@ export async function submitPatientPayment(
           recipientUserId: String(acc._id),
           type: 'PAYMENT_RECORDED',
           title: `Patient Payment Pending Verification (${receiptNumber})`,
-          message: `${req.user!.firstName} ${req.user!.lastName} submitted $${amount.toFixed(2)} via ${input.paymentMethod} (Ref: ${input.transactionReference.trim()}) for ${invoice.invoiceNumber}.`,
+          message: `${req.user!.firstName} ${req.user!.lastName} submitted LKR ${amount.toFixed(2)} via ${input.paymentMethod} (Ref: ${input.transactionReference.trim()}) for ${invoice.invoiceNumber}.`,
           resourceType: 'Payment',
           resourceId: String(payment._id)
         })
@@ -793,7 +793,7 @@ export async function verifyPatientPayment(
     }
     if (payment.amount > roundMoney(invoice.balanceAmount + 0.001)) {
       throw new BadRequestError(
-        `Submitted amount ($${payment.amount}) exceeds current remaining balance ($${invoice.balanceAmount})`
+        `Submitted amount (LKR ${payment.amount}) exceeds current remaining balance (LKR ${invoice.balanceAmount})`
       );
     }
 
@@ -830,7 +830,7 @@ export async function verifyPatientPayment(
         recipientUserId: String(patient.userId),
         type: 'PAYMENT_RECORDED',
         title: `Payment Verified — Receipt ${payment.receiptNumber}`,
-        message: `Your payment of $${payment.amount.toFixed(2)} for ${invoice.invoiceNumber} has been verified. Invoice status: ${invoice.paymentStatus}.`,
+        message: `Your payment of LKR ${payment.amount.toFixed(2)} for ${invoice.invoiceNumber} has been verified. Invoice status: ${invoice.paymentStatus}.`,
         resourceType: 'Invoice',
         resourceId: String(invoice._id)
       });

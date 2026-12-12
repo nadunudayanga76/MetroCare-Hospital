@@ -495,7 +495,7 @@ export const BillingPage: React.FC = () => {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
-              label="Authorized Discount (USD)"
+              label="Authorized Discount (LKR)"
               type="number"
               min={0}
               step="0.01"
@@ -539,7 +539,7 @@ export const BillingPage: React.FC = () => {
       >
         <div className="space-y-4">
           <Input
-            label="Payment Amount (USD)"
+            label="Payment Amount (LKR)"
             type="number"
             step="0.01"
             min="0.01"

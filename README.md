@@ -22,20 +22,21 @@ cp client/.env.example client/.env
 npm run install:all
 ```
 
-### 3. Seed Synthetic Demo Data (Optional — All 7 Roles)
+### 3. Seed Synthetic Sri Lankan Demo Data (Optional — All Roles, LKR Pricing)
 ```bash
-npm --prefix server run seed:demo
+npm --prefix server run seed:demo -- --reset
 ```
 
 | Role | Username | Email | Demo Password |
 | :--- | :--- | :--- | :--- |
-| Administrator | `admin` | `admin@metrocare.hms` | `MetroCare@2026!` |
-| Doctor | `dr.patel` | `patel@metrocare.hms` | `MetroCare@2026!` |
-| Nurse | `nurse.claire` | `claire@metrocare.hms` | `MetroCare@2026!` |
-| Receptionist | `reception` | `reception@metrocare.hms` | `MetroCare@2026!` |
-| Laboratory Staff | `labstaff` | `lab@metrocare.hms` | `MetroCare@2026!` |
-| Pharmacist | `pharmacist` | `pharmacy@metrocare.hms` | `MetroCare@2026!` |
-| Accountant | `accountant` | `finance@metrocare.hms` | `MetroCare@2026!` |
+| Administrator | `admin` | `admin@metrocare.lk` | `MetroCare@2026!` |
+| Doctor (20 seeded) | `dr.chathura` | `dr.chathura@metrocare.lk` | `MetroCare@2026!` |
+| Nurse (20 seeded) | `nurse.nadeesha` | `nurse.nadeesha@metrocare.lk` | `MetroCare@2026!` |
+| Receptionist | `reception` | `reception@metrocare.lk` | `MetroCare@2026!` |
+| Laboratory Staff | `labstaff` | `lab@metrocare.lk` | `MetroCare@2026!` |
+| Pharmacist | `pharmacist` | `pharmacy@metrocare.lk` | `MetroCare@2026!` |
+| Accountant | `accountant` | `finance@metrocare.lk` | `MetroCare@2026!` |
+| Patient Portal | `kasun.patient` | `kasun.wijesekara@example.lk` | `MetroCare@2026!` |
 
 ### 4. Run Backend & Frontend
 ```bash

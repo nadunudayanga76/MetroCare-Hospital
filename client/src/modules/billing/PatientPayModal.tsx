@@ -112,7 +112,7 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
           </div>
 
           <Input
-            label="Payment Amount ($)"
+            label="Payment Amount (LKR)"
             type="number"
             step="0.01"
             min="0.01"

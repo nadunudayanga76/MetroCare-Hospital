@@ -261,7 +261,7 @@ export const DoctorsPage: React.FC = () => {
             {...form.register('experienceYears')}
           />
           <Input
-            label="Consultation Fee (USD)"
+            label="Consultation Fee (LKR)"
             type="number"
             min={0}
             step="0.01"

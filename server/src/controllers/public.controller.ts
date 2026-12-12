@@ -15,26 +15,37 @@ import { asyncHandler } from '../utils/asyncHandler';
  * Never exposes any patient PHI, financial figures, or staff credentials.
  */
 export const getPublicHospitalOverview = asyncHandler(async (req: Request, res: Response) => {
-  const [dbHealth, departments, doctors, totalWards, totalBeds, availableBeds, totalLabTests] =
-    await Promise.all([
-      checkDatabaseHealth(),
-      DepartmentModel.find({ isActive: true })
-        .select('code name description location')
-        .sort({ name: 1 })
-        .limit(8)
-        .lean(),
-      DoctorModel.find({ isActive: true })
-        .select('doctorCode specialization experienceYears qualifications departmentId userId')
-        .populate('userId', 'firstName lastName')
-        .populate('departmentId', 'name code')
-        .sort({ experienceYears: -1 })
-        .limit(6)
-        .lean(),
-      WardModel.countDocuments({ isActive: true }),
-      BedModel.countDocuments({ isActive: true }),
-      BedModel.countDocuments({ isActive: true, status: 'Available' }),
-      LaboratoryTestModel.countDocuments({ isActive: true })
-    ]);
+  const [
+    dbHealth,
+    departments,
+    totalDepartments,
+    doctors,
+    totalDoctors,
+    totalWards,
+    totalBeds,
+    availableBeds,
+    totalLabTests
+  ] = await Promise.all([
+    checkDatabaseHealth(),
+    DepartmentModel.find({ isActive: true })
+      .select('code name description location')
+      .sort({ name: 1 })
+      .limit(10)
+      .lean(),
+    DepartmentModel.countDocuments({ isActive: true }),
+    DoctorModel.find({ isActive: true })
+      .select('doctorCode specialization experienceYears qualifications departmentId userId')
+      .populate('userId', 'firstName lastName')
+      .populate('departmentId', 'name code')
+      .sort({ experienceYears: -1 })
+      .limit(6)
+      .lean(),
+    DoctorModel.countDocuments({ isActive: true }),
+    WardModel.countDocuments({ isActive: true }),
+    BedModel.countDocuments({ isActive: true }),
+    BedModel.countDocuments({ isActive: true, status: 'Available' }),
+    LaboratoryTestModel.countDocuments({ isActive: true })
+  ]);
 
   const publicDoctors = doctors.map((d) => {
     const u = d.userId as unknown as { firstName?: string; lastName?: string } | null;
@@ -57,8 +68,8 @@ export const getPublicHospitalOverview = asyncHandler(async (req: Request, res: 
       hospitalName: env.HOSPITAL_NAME,
       database: dbHealth,
       stats: {
-        departmentsCount: departments.length,
-        doctorsCount: publicDoctors.length,
+        departmentsCount: totalDepartments,
+        doctorsCount: totalDoctors,
         wardsCount: totalWards,
         totalBeds,
         availableBeds,
