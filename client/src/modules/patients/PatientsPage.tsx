@@ -11,6 +11,7 @@ import { Modal } from '@/components/common/Modal';
 import { ColumnDef, DataTable } from '@/components/data-display/DataTable';
 import { PageHeader } from '@/components/data-display/PageHeader';
 import { PermissionGate } from '@/components/guards/ProtectedRoute';
+import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useDebounce } from '@/hooks/useDebounce';
 import { patientFormSchema, PatientFormValues } from '@/schemas/core.schema';
@@ -18,6 +19,8 @@ import { coreService, PatientItem } from '@/services/core.service';
 import { formatDate, formatDateTime } from '@/utils/formatters';
 
 export const PatientsPage: React.FC = () => {
+  const { user } = useAuth();
+  const isDoctor = user?.roleCode === 'DOCTOR';
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -214,8 +217,12 @@ export const PatientsPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="Patient Registry"
-        description="Register patients, maintain demographics, emergency contacts, and secure medical documents."
+        title={isDoctor ? 'My Assigned Patients' : 'Patient Registry'}
+        description={
+          isDoctor
+            ? 'Showing only patients who have booked appointments, consultations, visits, or admissions with you.'
+            : 'Register patients, maintain demographics, emergency contacts, and secure medical documents.'
+        }
         actions={
           <PermissionGate permission="patients:create">
             <Button leftIcon={<Plus className="h-4 w-4" />} onClick={openCreate}>

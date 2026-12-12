@@ -165,6 +165,24 @@ describe('Phase 05 — Core Hospital Modules Integration', () => {
     expect(conflictRes.status).toBe(409);
     expect(conflictRes.body.error.code).toBe('SLOT_CONFLICT');
 
+    // Doctor sees ONLY patients booked/assigned to them (pat1 yes, unassigned pat2 blocked 403)
+    const docPatientsList = await request(app)
+      .get('/api/v1/patients')
+      .set('Authorization', `Bearer ${doctorToken}`);
+    expect(docPatientsList.status).toBe(200);
+    expect(docPatientsList.body.data.length).toBe(1);
+    expect(docPatientsList.body.data[0]._id).toBe(pat1Id);
+
+    const docAllowedPat = await request(app)
+      .get(`/api/v1/patients/${pat1Id}`)
+      .set('Authorization', `Bearer ${doctorToken}`);
+    expect(docAllowedPat.status).toBe(200);
+
+    const docDeniedPat = await request(app)
+      .get(`/api/v1/patients/${pat2Id}`)
+      .set('Authorization', `Bearer ${doctorToken}`);
+    expect(docDeniedPat.status).toBe(403);
+
     // Doctor sees own appointment and advances status to Completed
     const docApts = await request(app)
       .get('/api/v1/appointments')

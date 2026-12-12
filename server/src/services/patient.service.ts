@@ -1,7 +1,9 @@
 import { Request } from 'express';
+import { Types } from 'mongoose';
 import { ROLE_CODES } from '../constants/roles';
 import { AdmissionModel } from '../models/Admission.model';
 import { AppointmentModel } from '../models/Appointment.model';
+import { MedicalRecordModel } from '../models/MedicalRecord.model';
 import { OutpatientVisitModel } from '../models/OutpatientVisit.model';
 import { PatientModel } from '../models/Patient.model';
 import { DocumentCategory, PatientDocumentModel } from '../models/PatientDocument.model';
@@ -19,6 +21,35 @@ import {
 
 const NON_CLINICAL_ROLES = new Set<string>([ROLE_CODES.RECEPTIONIST, ROLE_CODES.ACCOUNTANT]);
 
+async function getAssignedPatientIdsForDoctor(doctorId: string): Promise<Types.ObjectId[]> {
+  const [apptPats, visitPats, admPats, emrPats] = await Promise.all([
+    AppointmentModel.distinct('patientId', { doctorId }),
+    OutpatientVisitModel.distinct('patientId', { doctorId }),
+    AdmissionModel.distinct('patientId', { admittingDoctorId: doctorId }),
+    MedicalRecordModel.distinct('patientId', { doctorId })
+  ]);
+
+  const uniqueMap = new Map<string, Types.ObjectId>();
+  for (const pid of [...apptPats, ...visitPats, ...admPats, ...emrPats]) {
+    if (pid) uniqueMap.set(String(pid), pid as Types.ObjectId);
+  }
+  return Array.from(uniqueMap.values());
+}
+
+async function assertDoctorCanAccessPatient(patientId: string, req: Request): Promise<void> {
+  if (req.user?.roleCode !== ROLE_CODES.DOCTOR) return;
+  if (!req.user.doctorId) {
+    throw new ForbiddenError('Doctor profile is required to view assigned patients');
+  }
+  const assignedIds = await getAssignedPatientIdsForDoctor(req.user.doctorId);
+  const allowed = assignedIds.some((id) => String(id) === String(patientId));
+  if (!allowed) {
+    throw new ForbiddenError(
+      'Doctors can only view details of patients who have booked or are assigned to them'
+    );
+  }
+}
+
 export async function listPatients(query: Record<string, unknown>, req: Request) {
   const { page, limit, skip, sort, search } = parsePagination(
     query,
@@ -28,6 +59,18 @@ export async function listPatients(query: Record<string, unknown>, req: Request)
   );
 
   const filter: Record<string, unknown> = { isDeleted: false };
+
+  // Strict object-level scoping: Doctors see ONLY patients booked/assigned to them
+  if (req.user?.roleCode === ROLE_CODES.DOCTOR) {
+    if (!req.user.doctorId) {
+      return { items: [], pagination: buildPaginationMeta(page, limit, 0) };
+    }
+    const assignedIds = await getAssignedPatientIdsForDoctor(req.user.doctorId);
+    if (assignedIds.length === 0) {
+      return { items: [], pagination: buildPaginationMeta(page, limit, 0) };
+    }
+    filter._id = { $in: assignedIds };
+  }
 
   if (typeof query.status === 'string' && query.status) {
     filter.status = query.status;
@@ -68,6 +111,8 @@ export async function listPatients(query: Record<string, unknown>, req: Request)
 export async function getPatientById(id: string, req: Request) {
   const patient = await patientRepository.findActiveById(id);
   if (!patient) throw new NotFoundError('Patient not found');
+
+  await assertDoctorCanAccessPatient(String(patient._id), req);
 
   const isNonClinical = NON_CLINICAL_ROLES.has(req.user?.roleCode || '');
 
@@ -220,6 +265,8 @@ export async function uploadPatientDocument(
   const patient = await PatientModel.findOne({ _id: patientId, isDeleted: false }).lean();
   if (!patient) throw new NotFoundError('Patient not found');
 
+  await assertDoctorCanAccessPatient(String(patient._id), req);
+
   if (!validateFileMagicBytes(file.buffer, file.mimetype)) {
     throw new BadRequestError('File content does not match its declared MIME type');
   }
@@ -266,6 +313,8 @@ export async function getPatientDocumentForDownload(
   }).lean();
 
   if (!doc) throw new NotFoundError('Document not found');
+
+  await assertDoctorCanAccessPatient(patientId, req);
 
   if (doc.isClinical && NON_CLINICAL_ROLES.has(req.user?.roleCode || '')) {
     throw new ForbiddenError('Non-clinical roles cannot download clinical patient documents');
