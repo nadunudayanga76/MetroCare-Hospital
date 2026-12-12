@@ -108,7 +108,7 @@ export function printInvoicePdf(invoice: InvoiceRow): void {
   <style>
     @page {
       size: A4;
-      margin: 12mm;
+      margin: 0;
     }
     * {
       box-sizing: border-box;
@@ -117,7 +117,7 @@ export function printInvoicePdf(invoice: InvoiceRow): void {
     }
     body {
       margin: 0;
-      padding: 0;
+      padding: 12mm;
       font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
       color: #0F172A;
       background: #FFFFFF;
@@ -409,30 +409,15 @@ export function printInvoicePdf(invoice: InvoiceRow): void {
     .ver-rej { background: #FEF2F2; color: #B91C1C; }
     .footer-bar {
       margin-top: 26px;
-      padding-top: 16px;
+      padding-top: 14px;
       border-top: 1px dashed #CBD5E1;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      gap: 20px;
+      text-align: center;
     }
     .footer-note {
       font-size: 10.5px;
       color: #64748B;
-      max-width: 440px;
-    }
-    .signature-box {
-      text-align: center;
-      width: 190px;
-    }
-    .sig-line {
-      border-top: 1px solid #0F2942;
-      margin-bottom: 4px;
-    }
-    .sig-label {
-      font-size: 10.5px;
-      font-weight: 600;
-      color: #0F2942;
+      margin: 0 auto;
+      max-width: 560px;
     }
   </style>
 </head>
@@ -574,12 +559,8 @@ export function printInvoicePdf(invoice: InvoiceRow): void {
 
       <footer class="footer-bar">
         <div class="footer-note">
-          <strong>MetroCare Hospital Colombo — Official Financial Document</strong><br/>
-          All charges are calculated authoritatively by MetroCare HMS. Keep this receipt for medical insurance and clinical follow-up records.
-        </div>
-        <div class="signature-box">
-          <div class="sig-line"></div>
-          <div class="sig-label">Authorized Accounts Officer</div>
+          <strong>MetroCare Hospital Colombo — System-Generated Official Invoice &amp; Payment Receipt</strong><br/>
+          This is an electronically generated document verified by MetroCare HMS; no physical signature is required. Keep this receipt for medical insurance and clinical follow-up records.
         </div>
       </footer>
     </main>
