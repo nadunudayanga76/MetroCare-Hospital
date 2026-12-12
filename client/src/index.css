@@ -27,6 +27,33 @@
   }
 }
 
+/* Seamless continuous hospital info ribbon marquee */
+@keyframes hms-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.hms-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: hms-marquee 34s linear infinite;
+  will-change: transform;
+}
+
+.hms-marquee-wrapper:hover .hms-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hms-marquee-track {
+    animation: none;
+  }
+}
+
 /* Subtle commercial scrollbar styling */
 ::-webkit-scrollbar {
   width: 6px;

@@ -471,27 +471,52 @@ export const LandingPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Full-Width Navy & Teal Contact / Status Ribbon (matching reference banner strip) */}
-        <div className="bg-navy-900 text-white">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-8 gap-y-2.5 px-4 py-3.5 text-xs font-medium sm:text-sm">
-            <span className="inline-flex items-center gap-2">
-              <Phone className="h-4 w-4 text-clinical-400" />
-              <span>24/7 Emergency Desk: +94 11 269 1111</span>
-            </span>
-            <span className="hidden text-navy-500 sm:inline">•</span>
-            <span className="inline-flex items-center gap-2">
-              <Mail className="h-4 w-4 text-clinical-400" />
-              <span>Email: care@metrocare.lk</span>
-            </span>
-            <span className="hidden text-navy-500 md:inline">•</span>
-            <span className="inline-flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-clinical-400" />
-              <span>
-                {overview
-                  ? `${overview.stats.departmentsCount} Clinical Departments • ${overview.stats.totalBeds} Ward Beds (${overview.stats.availableBeds} Available)`
-                  : '7 Role-Based Clinical & Administrative Portals'}
-              </span>
-            </span>
+        {/* Full-Width Navy & Teal Continuously Scrolling Status & Emergency Ribbon */}
+        <div className="hms-marquee-wrapper relative overflow-hidden border-y border-navy-800 bg-navy-900 text-white">
+          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-navy-900 to-transparent" />
+          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-navy-900 to-transparent" />
+          <div className="hms-marquee-track py-3.5 text-xs font-medium sm:text-sm">
+            {[0, 1].map((dupIdx) => (
+              <div
+                key={dupIdx}
+                aria-hidden={dupIdx === 1}
+                className="flex shrink-0 items-center gap-8 pr-8 whitespace-nowrap"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Phone className="h-4 w-4 text-clinical-400" />
+                  <span>24/7 Emergency Desk: +94 11 269 1111</span>
+                </span>
+                <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+                <span className="inline-flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-clinical-400" />
+                  <span>Email: care@metrocare.lk</span>
+                </span>
+                <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+                <span className="inline-flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-clinical-400" />
+                  <span>
+                    {overview
+                      ? `${overview.stats.departmentsCount} Clinical Departments • ${overview.stats.doctorsCount} Specialist Doctors`
+                      : '10 Clinical Departments • 20 Specialist Doctors'}
+                  </span>
+                </span>
+                <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+                <span className="inline-flex items-center gap-2">
+                  <BedDouble className="h-4 w-4 text-clinical-400" />
+                  <span>
+                    {overview
+                      ? `${overview.stats.totalBeds} Ward Beds (${overview.stats.availableBeds} Available Live)`
+                      : '24/7 ICU & Inpatient Bed Management'}
+                  </span>
+                </span>
+                <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+                <span className="inline-flex items-center gap-2">
+                  <MapPin className="h-4 w-4 text-clinical-400" />
+                  <span>No. 250, Ward Place, Colombo 07, Sri Lanka</span>
+                </span>
+                <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+              </div>
+            ))}
           </div>
         </div>
       </section>
