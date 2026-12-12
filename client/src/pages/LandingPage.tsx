@@ -302,6 +302,56 @@ export const LandingPage: React.FC = () => {
   const handleNextFeedback = () =>
     setFeedbackIdx((i) => (i === TEAM_FEEDBACKS.length - 1 ? 0 : i + 1));
 
+  const renderHospitalTickerRibbon = () => (
+    <div className="hms-marquee-wrapper relative overflow-hidden border-y border-navy-800 bg-navy-900 text-white">
+      <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-navy-900 to-transparent" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-navy-900 to-transparent" />
+      <div className="hms-marquee-track py-3.5 text-xs font-medium sm:text-sm">
+        {[0, 1].map((dupIdx) => (
+          <div
+            key={dupIdx}
+            aria-hidden={dupIdx === 1}
+            className="flex shrink-0 items-center gap-8 pr-8 whitespace-nowrap"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Phone className="h-4 w-4 text-clinical-400" />
+              <span>24/7 Emergency Desk: +94 11 269 1111</span>
+            </span>
+            <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+            <span className="inline-flex items-center gap-2">
+              <Mail className="h-4 w-4 text-clinical-400" />
+              <span>Email: care@metrocare.lk</span>
+            </span>
+            <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+            <span className="inline-flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-clinical-400" />
+              <span>
+                {overview
+                  ? `${overview.stats.departmentsCount} Clinical Departments • ${overview.stats.doctorsCount} Specialist Doctors`
+                  : '10 Clinical Departments • 20 Specialist Doctors'}
+              </span>
+            </span>
+            <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+            <span className="inline-flex items-center gap-2">
+              <BedDouble className="h-4 w-4 text-clinical-400" />
+              <span>
+                {overview
+                  ? `${overview.stats.totalBeds} Ward Beds (${overview.stats.availableBeds} Available Live)`
+                  : '24/7 ICU & Inpatient Bed Management'}
+              </span>
+            </span>
+            <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+            <span className="inline-flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-clinical-400" />
+              <span>No. 250, Ward Place, Colombo 07, Sri Lanka</span>
+            </span>
+            <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
     <div id="home" className="min-h-screen bg-white text-slate-900">
       {/* Clean Minimal Top Navigation (matching reference layout in Navy + Medical Teal theme) */}
@@ -472,53 +522,7 @@ export const LandingPage: React.FC = () => {
         </div>
 
         {/* Full-Width Navy & Teal Continuously Scrolling Status & Emergency Ribbon */}
-        <div className="hms-marquee-wrapper relative overflow-hidden border-y border-navy-800 bg-navy-900 text-white">
-          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-navy-900 to-transparent" />
-          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-navy-900 to-transparent" />
-          <div className="hms-marquee-track py-3.5 text-xs font-medium sm:text-sm">
-            {[0, 1].map((dupIdx) => (
-              <div
-                key={dupIdx}
-                aria-hidden={dupIdx === 1}
-                className="flex shrink-0 items-center gap-8 pr-8 whitespace-nowrap"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Phone className="h-4 w-4 text-clinical-400" />
-                  <span>24/7 Emergency Desk: +94 11 269 1111</span>
-                </span>
-                <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
-                <span className="inline-flex items-center gap-2">
-                  <Mail className="h-4 w-4 text-clinical-400" />
-                  <span>Email: care@metrocare.lk</span>
-                </span>
-                <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
-                <span className="inline-flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-clinical-400" />
-                  <span>
-                    {overview
-                      ? `${overview.stats.departmentsCount} Clinical Departments • ${overview.stats.doctorsCount} Specialist Doctors`
-                      : '10 Clinical Departments • 20 Specialist Doctors'}
-                  </span>
-                </span>
-                <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
-                <span className="inline-flex items-center gap-2">
-                  <BedDouble className="h-4 w-4 text-clinical-400" />
-                  <span>
-                    {overview
-                      ? `${overview.stats.totalBeds} Ward Beds (${overview.stats.availableBeds} Available Live)`
-                      : '24/7 ICU & Inpatient Bed Management'}
-                  </span>
-                </span>
-                <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
-                <span className="inline-flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-clinical-400" />
-                  <span>No. 250, Ward Place, Colombo 07, Sri Lanka</span>
-                </span>
-                <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
-              </div>
-            ))}
-          </div>
-        </div>
+        {renderHospitalTickerRibbon()}
       </section>
 
       {/* SECTION 2: Services We Provide (3-Card Grid + Expandable Full 12 Modules) */}
@@ -936,35 +940,8 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Bottom Contact Banner Strip */}
-      <div className="bg-navy-900 text-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 text-xs font-medium sm:px-6 sm:text-sm lg:px-8">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <span className="inline-flex items-center gap-2">
-              <Phone className="h-4 w-4 text-clinical-400" />
-              Call Us: +94 11 269 1111
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <Mail className="h-4 w-4 text-clinical-400" />
-              Email: care@metrocare.lk
-            </span>
-          </div>
-          <div className="flex items-center gap-2.5">
-            {!isAuthenticated && (
-              <Link to="/register">
-                <Button variant="outline" size="sm" className="border-white/30 bg-white/10 text-white hover:bg-white/20">
-                  Patient Sign Up
-                </Button>
-              </Link>
-            )}
-            <Link to={isAuthenticated ? '/dashboard' : '/login'}>
-              <Button variant="clinical" size="sm" rightIcon={<ArrowRight className="h-3.5 w-3.5" />}>
-                {isAuthenticated ? 'Go to Dashboard' : 'Login'}
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </div>
+      {/* Bottom Continuously Scrolling Contact & Status Banner Strip */}
+      {renderHospitalTickerRibbon()}
 
       {/* Clean 3-Column Commercial Footer */}
       <footer className="bg-slate-50 pt-14 pb-8 text-slate-600">
