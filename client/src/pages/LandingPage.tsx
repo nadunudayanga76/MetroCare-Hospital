@@ -248,11 +248,21 @@ const HOSPITAL_INSIGHTS = [
   }
 ];
 
+const LANDING_NAV_LINKS = [
+  { id: 'home', label: 'Home' },
+  { id: 'services', label: 'Services' },
+  { id: 'about', label: 'About Us' },
+  { id: 'doctors', label: 'Doctors' },
+  { id: 'process', label: 'Process' },
+  { id: 'updates', label: 'Insights' }
+] as const;
+
 export const LandingPage: React.FC = () => {
   const { isAuthenticated, user } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showAllModules, setShowAllModules] = useState(false);
   const [feedbackIdx, setFeedbackIdx] = useState(0);
+  const [activeNav, setActiveNav] = useState<string>('home');
 
   const overviewQuery = useQuery({
     queryKey: ['public-hospital-overview'],
@@ -311,25 +321,30 @@ export const LandingPage: React.FC = () => {
             </div>
           </Link>
 
-          <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex">
-            <a href="#home" className="transition-colors hover:text-navy-900">
-              Home
-            </a>
-            <a href="#services" className="transition-colors hover:text-navy-900">
-              Services
-            </a>
-            <a href="#about" className="transition-colors hover:text-navy-900">
-              About Us
-            </a>
-            <a href="#doctors" className="transition-colors hover:text-navy-900">
-              Doctors
-            </a>
-            <a href="#process" className="transition-colors hover:text-navy-900">
-              Process
-            </a>
-            <a href="#updates" className="transition-colors hover:text-navy-900">
-              Insights
-            </a>
+          <nav className="hidden items-center gap-1.5 text-sm font-medium text-slate-600 md:flex">
+            {LANDING_NAV_LINKS.map((item) => {
+              const isActive = activeNav === item.id;
+              return (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  onClick={() => setActiveNav(item.id)}
+                  className={cn(
+                    'group relative rounded-full px-3.5 py-2 transition-all duration-300 ease-out',
+                    'hover:bg-clinical-50/90 hover:text-clinical-700',
+                    isActive ? 'bg-clinical-50/70 text-clinical-700 font-semibold' : 'text-slate-600'
+                  )}
+                >
+                  <span className="relative z-10">{item.label}</span>
+                  <span
+                    className={cn(
+                      'pointer-events-none absolute inset-x-3.5 bottom-1 h-[2px] origin-center rounded-full bg-clinical-600 transition-transform duration-300 ease-out',
+                      isActive ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'
+                    )}
+                  />
+                </a>
+              );
+            })}
           </nav>
 
           <div className="hidden items-center gap-3 md:flex">
@@ -373,12 +388,23 @@ export const LandingPage: React.FC = () => {
 
         {mobileMenuOpen && (
           <div className="border-t border-slate-200 bg-white px-4 py-4 md:hidden">
-            <div className="flex flex-col space-y-3 text-sm font-medium text-slate-700">
-              <a href="#home" onClick={() => setMobileMenuOpen(false)}>Home</a>
-              <a href="#services" onClick={() => setMobileMenuOpen(false)}>Services</a>
-              <a href="#about" onClick={() => setMobileMenuOpen(false)}>About Us</a>
-              <a href="#doctors" onClick={() => setMobileMenuOpen(false)}>Doctors</a>
-              <a href="#process" onClick={() => setMobileMenuOpen(false)}>Process</a>
+            <div className="flex flex-col space-y-1.5 text-sm font-medium text-slate-700">
+              {LANDING_NAV_LINKS.map((item) => (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  onClick={() => {
+                    setActiveNav(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={cn(
+                    'rounded-lg px-3 py-2 transition-colors duration-200 hover:bg-clinical-50 hover:text-clinical-700',
+                    activeNav === item.id && 'bg-clinical-50 font-semibold text-clinical-700'
+                  )}
+                >
+                  {item.label}
+                </a>
+              ))}
               <Link
                 to={isAuthenticated ? '/dashboard' : '/login'}
                 onClick={() => setMobileMenuOpen(false)}
