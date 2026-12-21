@@ -1,6 +1,8 @@
-# Enterprise Hospital Management System (HMS)
+# MetroCare Hospital Colombo — Hospital Management System (HMS)
 
-A complete, production-structured **MERN + TypeScript** Hospital Management System (`React`, `Vite`, `TypeScript`, `Tailwind CSS`, `Node.js`, `Express.js`, `MongoDB Atlas`, `Mongoose`). Engineered for strict backend-enforced RBAC across 7 hospital roles, clinical record integrity, atomic pharmacy & inpatient bed control, server-priced billing, and real-time MongoDB analytics.
+![MetroCare Hospital Colombo — Landing Page](./assets/landing-page.png)
+
+A complete, production-structured **MERN + TypeScript** Hospital Management System (`React`, `Vite`, `TypeScript`, `Tailwind CSS`, `Node.js`, `Express.js`, `MongoDB Atlas`, `Mongoose`). Engineered for strict backend-enforced RBAC across 7 hospital staff roles + dedicated Patient Portal, clinical record integrity, atomic pharmacy & inpatient bed control, server-priced LKR billing with Card/LankaQR/Bank Transfer checkout, and real-time MongoDB analytics.
 
 ---
 
@@ -77,28 +79,14 @@ npm run test
 ## Project Structure
 
 ```text
-Hospital Management System (HMS)/
+MetroCare-Hospital/
+├── assets/        # README preview screenshots
 ├── client/        # React + TypeScript + Vite + Tailwind CSS Frontend SPA
 ├── server/        # Node.js + Express + TypeScript + Mongoose REST API
-├── docs/          # Architecture, Database, API, RBAC, Security, Testing & Deployment Docs
 ├── .gitignore
 ├── package.json   # Root workspace helper scripts only
 └── README.md
 ```
-
-## Complete Engineering Documentation
-
-- [End-to-End Hospital Patient Journey Workflow](./docs/PATIENT_JOURNEY_WORKFLOW.md)
-- [Requirements Analysis & Module Breakdown](./docs/REQUIREMENTS_ANALYSIS.md)
-- [System Architecture & Directory Blueprint](./docs/PROJECT_ARCHITECTURE.md)
-- [MongoDB Atlas Database Design](./docs/DATABASE_DESIGN.md)
-- [API Architecture & Endpoint Specification](./docs/API_DOCUMENTATION.md)
-- [RBAC Permission Matrix](./docs/RBAC_PERMISSION_MATRIX.md)
-- [Security & Disaster Recovery](./docs/SECURITY.md)
-- [UI/UX Design System](./docs/UI_DESIGN_SYSTEM.md)
-- [Development Roadmap](./docs/DEVELOPMENT_ROADMAP.md)
-- [Testing & QA Report](./docs/TESTING_REPORT.md)
-- [Deployment & Operations Guide](./docs/DEPLOYMENT_GUIDE.md)
 
 ---
 
