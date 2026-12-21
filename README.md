@@ -6,6 +6,7 @@
 
 [![Live Website](https://img.shields.io/badge/🌐_Live_Application-MetroCare_Hospital-0D9488?style=for-the-badge)](https://metro-care-hospital.vercel.app)
 [![Backend API](https://img.shields.io/badge/⚡_REST_API-Render_Cloud-0F2942?style=for-the-badge)](https://metrocare-hospital.onrender.com/api/v1/health/ready)
+[![Support Chatbot](https://img.shields.io/badge/🤖_24%2F7_Chatbot-Live_MongoDB_Assistant-0284C7?style=for-the-badge)](#built-in-247-hospital-support-chatbot)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict_Mode-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](#tech-stack)
 [![MongoDB Atlas](https://img.shields.io/badge/MongoDB_Atlas-27_Collections-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](#tech-stack)
 [![Tests Passing](https://img.shields.io/badge/Tests-14%2F14_Passing-15803D?style=for-the-badge&logo=vitest&logoColor=white)](#verification--testing)
@@ -113,6 +114,21 @@ flowchart LR
 10. **Inpatient & Outpatient Care:** Connected `OPD-*` visits, 6 Wards / 24 Beds live Bed Board, and atomic admissions/transfers/discharges protected by partial-unique active bed indexes (`409 BED_OCCUPIED`).
 11. **Staff & HR Management:** 52 Sri Lankan hospital staff records (`EMP-*`), daily Attendance tracking, and Leave request/approval workflow.
 12. **Dashboards, Analytics & Live Support Assistant:** 8 role-specific live MongoDB dashboards with Recharts charts, 9 role-scoped reports (CSV + PDF), live Notification Center, Audit Logs, and a MongoDB-connected **24/7 MetroCare Support Chat Assistant**.
+
+---
+
+## 🤖 Built-In 24/7 Hospital Support Chatbot
+
+MetroCare Hospital includes a custom, **100% free floating Customer Support Chatbot** (`HospitalSupportWidget` + `POST /api/v1/public/assistant`) connected directly to live **MongoDB Atlas** collections — requiring zero paid third-party chatbot subscriptions:
+
+| Capability | Live Database Grounding |
+| :--- | :--- |
+| 👨‍⚕️ **Doctor & Specialist Lookup** | Searches all active consultants by name, specialty, or department with real LKR consultation fees, qualifications, and experience. |
+| 📅 **Appointment Booking Guidance** | Walks patients step-by-step through registration, specialist selection, slot reservation, and check-in with direct portal links. |
+| 🏥 **Departments & Ward Availability** | Returns live clinical department floor locations, desk extensions, and real-time Ward / ICU bed availability. |
+| 🧪 **Laboratory Test Catalog & Fees** | Answers diagnostic test inquiries with real LKR test pricing, specimen types, and turnaround times. |
+| 💊 **Pharmacy & Medicine Inquiry** | Checks active medicine catalog, dosage forms, and real-time stock status without exposing sensitive patient data. |
+| 📞 **24/7 Emergency & Call Center** | Instantly surfaces Colombo 07 address, visiting hours, 24/7 ambulance hotline (`+94 11 269 1111`), and clickable quick-action buttons. |
 
 ---
 
