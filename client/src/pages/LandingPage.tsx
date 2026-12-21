@@ -38,6 +38,7 @@ import caseRadiologyImg from '@/assets/landing/case-radiology.jpg';
 import doctor1Img from '@/assets/landing/doctor-1.jpg';
 import doctor2Img from '@/assets/landing/doctor-2.jpg';
 import doctor3Img from '@/assets/landing/doctor-3.jpg';
+import processJourneyImg from '@/assets/landing/process-journey.jpg';
 import { Button } from '@/components/common/Button';
 import { useAuth } from '@/contexts/AuthContext';
 import { ApiSuccessResponse } from '@/types/api.types';
@@ -1107,6 +1108,21 @@ export const LandingPage: React.FC = () => {
                   {isAuthenticated ? 'Go to Dashboard' : 'Get Started Today'}
                 </Button>
               </Link>
+            </div>
+
+            <div className="relative mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-card">
+              <img
+                src={processJourneyImg}
+                alt="MetroCare Hospital reception desk welcoming a patient for express check-in"
+                className="aspect-[4/3] w-full rounded-xl object-cover"
+              />
+              <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between rounded-xl border border-white/60 bg-white/95 px-3.5 py-2.5 shadow-md backdrop-blur">
+                <div className="flex items-center gap-2 text-xs font-semibold text-navy-900">
+                  <span className="h-2 w-2 rounded-full bg-clinical-600" />
+                  <span>Express Front Desk Check-In</span>
+                </div>
+                <span className="text-[11px] font-medium text-clinical-700">Colombo 07 Lobby</span>
+              </div>
             </div>
           </div>
 
