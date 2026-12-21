@@ -11,6 +11,7 @@ import { Alert, Spinner } from '@/components/feedback/Feedback';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { staffAnalyticsService } from '@/services/staffAnalytics.service';
+import { printAnalyticsReportPdf } from '@/utils/printHospitalDocument';
 
 const ALL_REPORTS: Array<{ key: string; label: string; perms: string[] }> = [
   { key: 'patients', label: 'Patient Report', perms: ['reports:clinical', 'reports:system_overview'] },
@@ -76,7 +77,19 @@ export const ReportsPage: React.FC = () => {
             >
               Export CSV
             </Button>
-            <Button leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>
+            <Button
+              leftIcon={<Printer className="h-4 w-4" />}
+              onClick={() =>
+                printAnalyticsReportPdf({
+                  reportLabel:
+                    allowedReports.find((r) => r.key === activeType)?.label || 'Hospital Report',
+                  fromDate,
+                  toDate,
+                  summary: query.data?.summary ?? {},
+                  rows
+                })
+              }
+            >
               Print / PDF
             </Button>
           </div>

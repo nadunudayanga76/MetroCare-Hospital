@@ -14,6 +14,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { clinicalService, LabRequestItem, LabTestItem } from '@/services/clinical.service';
 import { coreService } from '@/services/core.service';
 import { formatCurrency, formatDateTime } from '@/utils/formatters';
+import { printLabReportPdf } from '@/utils/printHospitalDocument';
 
 export const LaboratoryPage: React.FC = () => {
   const { hasPermission } = useAuth();
@@ -473,7 +474,10 @@ export const LaboratoryPage: React.FC = () => {
             <Button variant="outline" onClick={() => setReportTarget(null)}>
               Close
             </Button>
-            <Button leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>
+            <Button
+              leftIcon={<Printer className="h-4 w-4" />}
+              onClick={() => reportTarget && printLabReportPdf(reportTarget)}
+            >
               Print Report
             </Button>
           </>

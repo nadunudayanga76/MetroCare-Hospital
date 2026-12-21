@@ -19,6 +19,7 @@ import {
 } from '@/services/clinical.service';
 import { coreService } from '@/services/core.service';
 import { formatDateTime } from '@/utils/formatters';
+import { printMedicalRecordPdf } from '@/utils/printHospitalDocument';
 
 export const MedicalRecordsPage: React.FC = () => {
   const { hasPermission } = useAuth();
@@ -663,7 +664,7 @@ export const MedicalRecordsPage: React.FC = () => {
             <Button
               variant="clinical"
               leftIcon={<Printer className="h-4 w-4" />}
-              onClick={() => window.print()}
+              onClick={() => reportTarget && printMedicalRecordPdf(reportTarget)}
             >
               Print Medical Report
             </Button>

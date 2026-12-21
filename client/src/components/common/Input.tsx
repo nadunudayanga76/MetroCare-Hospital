@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -9,8 +10,11 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, helperText, leftIcon, id, required, className, ...props }, ref) => {
+  ({ label, error, helperText, leftIcon, id, required, className, type, ...props }, ref) => {
     const inputId = id || props.name;
+    const isPassword = type === 'password';
+    const [showPassword, setShowPassword] = useState(false);
+    const resolvedType = isPassword ? (showPassword ? 'text' : 'password') : type;
     return (
       <div className="w-full">
         {label && (
@@ -31,6 +35,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           <input
             ref={ref}
             id={inputId}
+            type={resolvedType}
             required={required}
             aria-invalid={Boolean(error)}
             className={cn(
@@ -38,11 +43,23 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
               'focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20',
               'disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500',
               leftIcon && 'pl-9',
+              isPassword && 'pr-10',
               error ? 'border-red-400 focus:border-red-500 focus:ring-red-500/20' : 'border-slate-300',
               className
             )}
             {...props}
           />
+          {isPassword && (
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              tabIndex={-1}
+              className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 transition-colors hover:text-navy-900"
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          )}
         </div>
         {error ? (
           <p className="mt-1 text-xs font-medium text-red-600">{error}</p>

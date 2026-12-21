@@ -1,13 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  ArrowRight,
   Bell,
   ChevronLeft,
   ChevronRight,
   LogOut,
   Menu,
+  Search,
   Settings,
   X
 } from 'lucide-react';
@@ -29,7 +31,31 @@ export const DashboardLayout: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState('');
+  const quickInputRef = useRef<HTMLInputElement | null>(null);
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickSearchOpen((open) => !open);
+      } else if (e.key === 'Escape') {
+        setQuickSearchOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (quickSearchOpen) {
+      window.setTimeout(() => quickInputRef.current?.focus(), 40);
+    } else {
+      setQuickQuery('');
+    }
+  }, [quickSearchOpen]);
 
   const notifQuery = useQuery({
     queryKey: ['notifications-header'],
@@ -48,17 +74,33 @@ export const DashboardLayout: React.FC = () => {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['notifications-header'] })
   });
 
+  const visibleNavItems = useMemo(
+    () =>
+      NAV_ITEMS.filter(
+        (item) => item.enabled && (!item.permission || hasPermission(item.permission))
+      ),
+    [hasPermission]
+  );
+
   const visibleNavGroups = useMemo(() => {
-    const allowed = NAV_ITEMS.filter(
-      (item) => item.enabled && (!item.permission || hasPermission(item.permission))
-    );
     const groups: Record<string, NavItem[]> = {};
-    for (const item of allowed) {
+    for (const item of visibleNavItems) {
       if (!groups[item.group]) groups[item.group] = [];
       groups[item.group].push(item);
     }
     return Object.entries(groups);
-  }, [hasPermission]);
+  }, [visibleNavItems]);
+
+  const quickSearchResults = useMemo(() => {
+    const q = quickQuery.trim().toLowerCase();
+    if (!q) return visibleNavItems;
+    return visibleNavItems.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.group.toLowerCase().includes(q) ||
+        item.path.toLowerCase().includes(q)
+    );
+  }, [quickQuery, visibleNavItems]);
 
   const breadcrumbs = useMemo(() => {
     const segments = location.pathname.split('/').filter(Boolean);
@@ -232,6 +274,20 @@ export const DashboardLayout: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
+            {/* Role-Aware Quick Search (Ctrl+K) */}
+            <button
+              type="button"
+              onClick={() => setQuickSearchOpen(true)}
+              aria-label="Quick search navigation"
+              className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-1.5 text-xs text-slate-500 transition-colors hover:border-clinical-500/40 hover:bg-white hover:text-navy-900 md:inline-flex"
+            >
+              <Search className="h-3.5 w-3.5 text-slate-400" />
+              <span>Quick jump...</span>
+              <kbd className="ml-2 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500">
+                Ctrl K
+              </kbd>
+            </button>
+
             {user && (
               <Badge variant="clinical" className="hidden sm:inline-flex">
                 {user.roleName}
@@ -358,6 +414,76 @@ export const DashboardLayout: React.FC = () => {
           <Outlet />
         </main>
       </div>
+
+      {/* Role-Aware Quick Search Command Modal */}
+      {quickSearchOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-navy-950/50 p-4 pt-20 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick navigation search"
+        >
+          <div className="fixed inset-0" onClick={() => setQuickSearchOpen(false)} />
+          <div className="relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-modal">
+            <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
+              <Search className="h-4 w-4 text-clinical-600" />
+              <input
+                ref={quickInputRef}
+                type="text"
+                value={quickQuery}
+                onChange={(e) => setQuickQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && quickSearchResults[0]) {
+                    navigate(quickSearchResults[0].path);
+                    setQuickSearchOpen(false);
+                  }
+                }}
+                placeholder="Jump to Appointments, Doctors, Billing, Lab, Reports..."
+                className="flex-1 bg-transparent text-sm text-navy-900 placeholder:text-slate-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setQuickSearchOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-navy-900"
+                aria-label="Close quick search"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="max-h-72 overflow-y-auto p-2">
+              {quickSearchResults.length === 0 ? (
+                <p className="py-8 text-center text-xs text-slate-500">
+                  No accessible pages match &ldquo;{quickQuery}&rdquo;.
+                </p>
+              ) : (
+                quickSearchResults.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.path}
+                      type="button"
+                      onClick={() => {
+                        navigate(item.path);
+                        setQuickSearchOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition-colors hover:bg-clinical-50 hover:text-clinical-700"
+                    >
+                      <span className="flex items-center gap-3">
+                        <Icon className="h-4 w-4 text-clinical-600" />
+                        <span className="font-medium text-navy-900">{item.label}</span>
+                      </span>
+                      <span className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                        <span>{isPatient ? PATIENT_GROUP_LABELS[item.group] ?? item.group : item.group}</span>
+                        <ArrowRight className="h-3 w-3" />
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

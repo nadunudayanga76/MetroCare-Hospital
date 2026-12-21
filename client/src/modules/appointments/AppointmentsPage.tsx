@@ -15,6 +15,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { AppointmentItem, coreService } from '@/services/core.service';
 import { formatDateTime } from '@/utils/formatters';
+import { printAppointmentConfirmationPdf } from '@/utils/printHospitalDocument';
 
 const NEXT_STATUS_ACTION: Record<string, string | undefined> = {
   Scheduled: 'Confirmed',
@@ -599,7 +600,10 @@ export const AppointmentsPage: React.FC = () => {
             <Button variant="outline" onClick={() => setConfirmedAppt(null)}>
               Close
             </Button>
-            <Button leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>
+            <Button
+              leftIcon={<Printer className="h-4 w-4" />}
+              onClick={() => confirmedAppt && printAppointmentConfirmationPdf(confirmedAppt)}
+            >
               Print Confirmation
             </Button>
           </>

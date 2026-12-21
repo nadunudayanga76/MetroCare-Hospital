@@ -14,27 +14,28 @@ export const AuthLayout: React.FC<{
             <Activity className="h-5 w-5" />
           </div>
           <div>
-            <p className="font-display text-lg font-bold tracking-tight">MetroCare HMS</p>
-            <p className="text-xs text-navy-200">Enterprise Clinical Platform</p>
+            <p className="font-display text-lg font-bold tracking-tight">MetroCare Hospital</p>
+            <p className="text-xs text-navy-200">Colombo 07 • Sri Lanka</p>
           </div>
         </div>
 
         <div className="space-y-4">
           <div className="inline-flex items-center gap-2 rounded-full border border-navy-700 bg-navy-800/80 px-3 py-1 text-xs font-medium text-clinical-200">
             <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Role-Based Clinical Access Control</span>
+            <span>Patients &amp; Hospital Care Portal</span>
           </div>
           <h2 className="font-display text-3xl font-bold leading-tight text-white">
-            Unified clinical operations, built for care teams.
+            Connected healthcare, built for patients and specialists.
           </h2>
           <p className="text-sm leading-relaxed text-navy-200">
-            Centralized patient records, real-time scheduling, laboratory verification, pharmacy
-            inventory tracking, and audited financial workflows in one platform.
+            Book specialist appointments, view verified laboratory reports and digital
+            prescriptions, settle bills securely online, and coordinate clinical care in one
+            trusted platform.
           </p>
         </div>
 
         <p className="text-xs text-navy-300">
-          Authorized hospital personnel only. All clinical and financial actions are audited.
+          24/7 Emergency &amp; Patient Desk: +94 11 269 1111 • No. 250, Ward Place, Colombo 07
         </p>
       </div>
 

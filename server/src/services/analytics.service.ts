@@ -286,7 +286,9 @@ export async function getRoleDashboardSummary(req: Request) {
       expiringSoonCount,
       expiredCount,
       pendingPrescriptions,
-      dispensedTotal
+      dispensedTotal,
+      pendingPrescriptionList,
+      stockAlertMedicines
     ] = await Promise.all([
       MedicineModel.countDocuments({ isActive: true }),
       MedicineModel.countDocuments({
@@ -299,7 +301,24 @@ export async function getRoleDashboardSummary(req: Request) {
       }),
       MedicineModel.countDocuments({ isActive: true, expiryDate: { $lte: new Date() } }),
       PrescriptionModel.countDocuments({ status: { $in: ['Pending', 'Partially Dispensed'] } }),
-      PrescriptionModel.countDocuments({ status: 'Dispensed' })
+      PrescriptionModel.countDocuments({ status: 'Dispensed' }),
+      PrescriptionModel.find({ status: { $in: ['Pending', 'Partially Dispensed'] } })
+        .sort({ createdAt: -1 })
+        .limit(8)
+        .populate('patientId', 'patientId firstName lastName')
+        .populate({ path: 'doctorId', populate: { path: 'userId', select: 'firstName lastName' } })
+        .lean(),
+      MedicineModel.find({
+        isActive: true,
+        $or: [
+          { $expr: { $lte: ['$stockQuantity', '$reorderLevel'] } },
+          { expiryDate: { $lte: expiryHorizon } }
+        ]
+      })
+        .sort({ stockQuantity: 1, expiryDate: 1 })
+        .limit(10)
+        .select('medicineCode name stockQuantity reorderLevel expiryDate unitPrice')
+        .lean()
     ]);
 
     return {
@@ -311,7 +330,9 @@ export async function getRoleDashboardSummary(req: Request) {
         expiredCount,
         pendingPrescriptions,
         dispensedTotal
-      }
+      },
+      pendingPrescriptionList,
+      stockAlertMedicines
     };
   }
 

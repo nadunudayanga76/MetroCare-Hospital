@@ -49,9 +49,10 @@ import {
   DoctorConsultationModal,
   QueueVisitItem
 } from '@/modules/emr/DoctorConsultationModal';
+import { coreService } from '@/services/core.service';
 import { pharmacyBillingService } from '@/services/pharmacyBilling.service';
 import { staffAnalyticsService } from '@/services/staffAnalytics.service';
-import { formatCurrency, formatDateTime } from '@/utils/formatters';
+import { formatCurrency, formatDate, formatDateTime } from '@/utils/formatters';
 
 const CHART_COLORS = ['#0F2942', '#0D9488', '#0284C7', '#D97706', '#15803D', '#DC2626', '#64748B'];
 
@@ -77,6 +78,24 @@ export const RoleDashboardPage: React.FC = () => {
       void queryClient.invalidateQueries({ queryKey: ['payments'] });
     },
     onError: (err) => toast.error('Verification Failed', extractApiErrorMessage(err))
+  });
+
+  const checkInMutation = useMutation({
+    mutationFn: (appointmentId: string) =>
+      coreService.updateAppointmentStatus(appointmentId, 'Checked In'),
+    onSuccess: (updated) => {
+      const visitNum = (updated as unknown as { visit?: { visitNumber?: string } })?.visit
+        ?.visitNumber;
+      toast.success(
+        'Patient Checked In',
+        visitNum
+          ? `Visit ${visitNum} created and added to Doctor's waiting queue.`
+          : 'Patient marked as Checked In.'
+      );
+      void queryClient.invalidateQueries({ queryKey: ['role-dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['appointments'] });
+    },
+    onError: (err) => toast.error('Check-In Failed', extractApiErrorMessage(err))
   });
 
   const query = useQuery({
@@ -193,6 +212,23 @@ export const RoleDashboardPage: React.FC = () => {
       paymentDate: string;
       invoiceId?: { _id: string; invoiceNumber: string; balanceAmount: number };
       patientId?: { patientId: string; firstName: string; lastName: string };
+    }>;
+    pendingPrescriptionList?: Array<{
+      _id: string;
+      prescriptionNumber: string;
+      status: string;
+      createdAt: string;
+      items: Array<{ medicineNameSnapshot: string; quantityPrescribed: number }>;
+      patientId?: { patientId: string; firstName: string; lastName: string };
+      doctorId?: { userId?: { firstName: string; lastName: string } };
+    }>;
+    stockAlertMedicines?: Array<{
+      _id: string;
+      medicineCode: string;
+      name: string;
+      stockQuantity: number;
+      reorderLevel: number;
+      expiryDate: string;
     }>;
   };
 
@@ -488,14 +524,26 @@ export const RoleDashboardPage: React.FC = () => {
           ) : (
             <div className="divide-y divide-slate-100">
               {data.upcomingAppointments!.map((apt) => (
-                <div key={apt._id} className="flex items-center justify-between py-3 text-sm">
+                <div key={apt._id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                   <div>
                     <p className="font-semibold text-slate-900">
                       {apt.patientId?.firstName} {apt.patientId?.lastName} — Dr. {apt.doctorId?.userId?.firstName} {apt.doctorId?.userId?.lastName}
                     </p>
                     <p className="text-xs text-slate-500">{formatDateTime(apt.scheduledStart)} • {apt.appointmentNumber}</p>
                   </div>
-                  <StatusBadge status={apt.status} />
+                  <div className="flex items-center gap-2">
+                    <StatusBadge status={apt.status} />
+                    {['Scheduled', 'Confirmed'].includes(apt.status) && (
+                      <Button
+                        size="sm"
+                        variant="clinical"
+                        isLoading={checkInMutation.isPending && checkInMutation.variables === apt._id}
+                        onClick={() => checkInMutation.mutate(apt._id)}
+                      >
+                        Check In
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -555,6 +603,80 @@ export const RoleDashboardPage: React.FC = () => {
           <StatCard title="Low Stock Items" value={k.lowStockCount} icon={<AlertTriangle className="h-5 w-5" />} accent="amber" />
           <StatCard title="Expiring Soon" value={k.expiringSoonCount} icon={<AlertTriangle className="h-5 w-5" />} accent="amber" />
           <StatCard title="Expired Batches" value={k.expiredCount} icon={<AlertTriangle className="h-5 w-5" />} accent="red" />
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader
+              title="Pending Prescriptions Queue"
+              description="Doctor prescriptions ready for pharmacy dispensing"
+              action={
+                <Link to="/pharmacy" className="text-xs font-semibold text-clinical-700 hover:underline">
+                  Dispense →
+                </Link>
+              }
+            />
+            {(data.pendingPrescriptionList ?? []).length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-500">
+                All prescriptions have been dispensed.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {data.pendingPrescriptionList!.map((rx) => (
+                  <div key={rx._id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                    <div>
+                      <p className="font-mono font-semibold text-navy-900">
+                        {rx.prescriptionNumber} — {rx.patientId?.firstName} {rx.patientId?.lastName}
+                      </p>
+                      <p className="text-slate-500">
+                        Dr. {rx.doctorId?.userId?.firstName} {rx.doctorId?.userId?.lastName} •{' '}
+                        {rx.items.length} item(s) • {formatDate(rx.createdAt)}
+                      </p>
+                    </div>
+                    <StatusBadge status={rx.status} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Low Stock & Expiry Watchlist"
+              description="Medicines at/below reorder threshold or expiring within 30 days"
+              action={
+                <Link to="/pharmacy" className="text-xs font-semibold text-clinical-700 hover:underline">
+                  Manage Stock →
+                </Link>
+              }
+            />
+            {(data.stockAlertMedicines ?? []).length === 0 ? (
+              <p className="py-6 text-center text-sm text-emerald-700">
+                All medicine stock levels and expiry dates are healthy.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {data.stockAlertMedicines!.map((m) => {
+                  const isExpired = new Date(m.expiryDate) <= new Date();
+                  const isLow = m.stockQuantity <= m.reorderLevel;
+                  return (
+                    <div key={m._id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                      <div>
+                        <p className="font-semibold text-navy-900">
+                          {m.name} <span className="font-mono text-slate-400">({m.medicineCode})</span>
+                        </p>
+                        <p className="text-slate-500">
+                          Stock: <strong>{m.stockQuantity}</strong> (Reorder: {m.reorderLevel}) • Exp:{' '}
+                          {formatDate(m.expiryDate)}
+                        </p>
+                      </div>
+                      <StatusBadge status={isExpired ? 'Expired' : isLow ? 'Low Stock' : 'Expiring Soon'} />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
         </div>
       </div>
     );
