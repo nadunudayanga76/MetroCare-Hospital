@@ -35,6 +35,9 @@ private_uploads/
 server/private_uploads/
 uploads/
 
+# Local Documentation (kept locally, excluded from GitHub per user request)
+docs/
+
 # OS & Editor
 .DS_Store
 Thumbs.db
