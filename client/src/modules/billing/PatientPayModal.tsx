@@ -223,7 +223,6 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
   const queryClient = useQueryClient();
 
   const [channel, setChannel] = useState<PayChannel>('card');
-  const [amount, setAmount] = useState('');
   const [cardNumber, setCardNumber] = useState('');
   const [cardholderName, setCardholderName] = useState('');
   const [cvv, setCvv] = useState('');
@@ -242,7 +241,6 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
   useEffect(() => {
     if (invoice) {
       setChannel('card');
-      setAmount(String(invoice.balanceAmount));
       setCardNumber('');
       setCardholderName('');
       setCvv('');
@@ -268,7 +266,7 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
     expYear.trim().length === 2 &&
     passcode.trim().length >= 4;
 
-  const numericAmount = Number(amount) || 0;
+  const numericAmount = invoice?.balanceAmount ?? 0;
 
   const onlinePayMutation = useMutation({
     mutationFn: (mode: 'Card' | 'QR') => {
@@ -497,25 +495,6 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
                   <Building2 className="h-3.5 w-3.5" />
                   Bank Slip
                 </button>
-              </div>
-
-              {/* Editable Payment Amount */}
-              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                <div>
-                  <p className="text-sm font-bold text-navy-900">Amount to Pay (LKR)</p>
-                  <p className="text-[11px] text-slate-500">Full balance or partial settlement</p>
-                </div>
-                <div className="w-full sm:w-44">
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    max={String(invoice.balanceAmount)}
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-right font-mono text-sm font-bold text-navy-900 focus:border-clinical-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-clinical-500/20"
-                  />
-                </div>
               </div>
 
               {channel === 'card' && (
