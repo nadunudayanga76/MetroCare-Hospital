@@ -19,12 +19,12 @@ vi.mock('@/api/axiosClient', () => ({
           hospitalName: 'MetroCare General Hospital',
           database: { connected: true, latencyMs: 38 },
           stats: {
-            departmentsCount: 3,
-            doctorsCount: 1,
-            wardsCount: 1,
-            totalBeds: 3,
-            availableBeds: 2,
-            labTestsCount: 1
+            departmentsCount: 10,
+            doctorsCount: 20,
+            wardsCount: 6,
+            totalBeds: 24,
+            availableBeds: 20,
+            labTestsCount: 12
           },
           departments: [],
           doctors: []
@@ -35,7 +35,7 @@ vi.mock('@/api/axiosClient', () => ({
 }));
 
 describe('LandingPage', () => {
-  it('renders editorial hero, services toggle, doctors section, Login and Patient Sign Up links', () => {
+  it('renders editorial hero, quick specialist search, clinical departments toggle, doctors section, Login and Patient Sign Up links', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
@@ -46,6 +46,7 @@ describe('LandingPage', () => {
     );
 
     expect(screen.getByText(/providing top-level connected/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/search doctor name or specialty/i)).toBeInTheDocument();
     expect(screen.getByText(/services we provide/i)).toBeInTheDocument();
     expect(screen.getByText(/meet our specialist doctors/i)).toBeInTheDocument();
 
@@ -55,8 +56,8 @@ describe('LandingPage', () => {
     const registerLink = screen.getByRole('link', { name: /create patient account/i });
     expect(registerLink).toHaveAttribute('href', '/register');
 
-    // Expandable 12-module directory button works
-    fireEvent.click(screen.getByRole('button', { name: /view all 12 hms modules/i }));
-    expect(screen.getByText(/patient registry & secure documents/i)).toBeInTheDocument();
+    // Expandable clinical departments directory button works
+    fireEvent.click(screen.getByRole('button', { name: /view all .* clinical departments/i }));
+    expect(screen.getByText(/interventional cardiology, echocardiography/i)).toBeInTheDocument();
   });
 });

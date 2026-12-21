@@ -30,17 +30,19 @@ export const getPublicHospitalOverview = asyncHandler(async (req: Request, res: 
   ] = await Promise.all([
     checkDatabaseHealth(),
     DepartmentModel.find({ isActive: true })
-      .select('code name description location')
+      .select('code name description location contactExtension')
       .sort({ name: 1 })
-      .limit(10)
+      .limit(20)
       .lean(),
     DepartmentModel.countDocuments({ isActive: true }),
     DoctorModel.find({ isActive: true })
-      .select('doctorCode specialization experienceYears qualifications departmentId userId')
+      .select(
+        'doctorCode specialization experienceYears qualifications consultationFee departmentId userId'
+      )
       .populate('userId', 'firstName lastName')
       .populate('departmentId', 'name code')
       .sort({ experienceYears: -1 })
-      .limit(6)
+      .limit(24)
       .lean(),
     DoctorModel.countDocuments({ isActive: true }),
     WardModel.countDocuments({ isActive: true }),
@@ -51,14 +53,16 @@ export const getPublicHospitalOverview = asyncHandler(async (req: Request, res: 
 
   const publicDoctors = doctors.map((d) => {
     const u = d.userId as unknown as { firstName?: string; lastName?: string } | null;
-    const dept = d.departmentId as unknown as { name?: string; code?: string } | null;
+    const dept = d.departmentId as unknown as { _id?: unknown; name?: string; code?: string } | null;
     return {
       id: String(d._id),
       doctorCode: d.doctorCode,
       fullName: `Dr. ${u?.firstName ?? ''} ${u?.lastName ?? ''}`.trim(),
       specialization: d.specialization,
+      departmentId: dept?._id ? String(dept._id) : undefined,
       department: dept?.name ?? 'General Medicine',
       experienceYears: d.experienceYears,
+      consultationFee: d.consultationFee,
       qualifications: d.qualifications
     };
   });

@@ -1,19 +1,18 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   Activity,
   ArrowLeft,
   ArrowRight,
+  Award,
   BedDouble,
   Building2,
   CalendarDays,
   Check,
   CheckCircle2,
   Clock,
-  FileSpreadsheet,
   FlaskConical,
-  Globe,
   HeartPulse,
   LogIn,
   Mail,
@@ -23,10 +22,10 @@ import {
   Pill,
   Quote,
   Receipt,
+  Search,
   ShieldCheck,
   Stethoscope,
   UserCheck,
-  Users,
   X
 } from 'lucide-react';
 import { axiosClient } from '@/api/axiosClient';
@@ -43,6 +42,7 @@ import { Button } from '@/components/common/Button';
 import { useAuth } from '@/contexts/AuthContext';
 import { ApiSuccessResponse } from '@/types/api.types';
 import { cn } from '@/utils/cn';
+import { formatCurrency } from '@/utils/formatters';
 
 interface PublicOverviewPayload {
   hospitalName: string;
@@ -64,14 +64,18 @@ interface PublicOverviewPayload {
     name: string;
     description?: string;
     location?: string;
+    contactExtension?: string;
   }>;
   doctors: Array<{
     id: string;
     doctorCode: string;
     fullName: string;
     specialization: string;
+    departmentId?: string;
     department: string;
     experienceYears: number;
+    consultationFee?: number;
+    qualifications?: string[];
   }>;
 }
 
@@ -79,114 +83,123 @@ const FEATURED_SERVICES = [
   {
     icon: BedDouble,
     accentClass: 'bg-navy-50 text-navy-900',
-    title: 'Emergency & Inpatient Care',
+    title: '24/7 Emergency & Inpatient Care',
     points: [
-      '24/7 Admissions & Ward Bed Board',
-      'Atomic Single-Active-Bed Protection',
-      'Structured Nursing Vitals & Care Logs'
+      'Round-the-clock Accident & Emergency Trauma Unit',
+      'Dedicated Cardiac ICU, Surgical & Private Wards',
+      'Continuous Specialist Nursing & Bedside Monitoring'
     ]
   },
   {
     icon: FlaskConical,
     accentClass: 'bg-clinical-50 text-clinical-700',
-    title: 'Diagnostic Laboratory',
+    title: 'Accredited Diagnostic Laboratory',
     points: [
-      'STAT, Urgent & Routine Test Orders',
-      'Sample Tracking & Clinical Verification',
-      'Instant Doctor Alerts & Printable Reports'
+      'Same-day Biochemistry, Hematology & Microbiology',
+      'Pathologist-Verified Digital Lab Reports Online',
+      'Priority STAT Testing & Urgent Cardiac Panels'
     ]
   },
   {
     icon: HeartPulse,
     accentClass: 'bg-sky-50 text-sky-700',
-    title: 'Clinical EMR & Pharmacy',
+    title: 'Specialist Clinics & 24/7 Pharmacy',
     points: [
-      'Append-Only Versioned Patient EMR',
-      'Expiry-Safe Atomic Prescription Dispensing',
-      'Server-Priced Invoices & Payment Receipts'
+      'Online Doctor Channelling Across 10 Specialties',
+      'Verified Hospital Pharmacy & Digital Prescriptions',
+      'Transparent LKR Billing with Card & LankaQR Pay'
     ]
   }
 ];
 
-const EXTRA_HMS_MODULES = [
-  { icon: Users, name: 'Patient Registry & Secure Documents', desc: 'Unique PAT-* IDs, emergency contacts, and magic-byte validated uploads.' },
-  { icon: CalendarDays, name: 'Conflict-Free Appointment Calendar', desc: 'Real-time open slots with backend double-booking prevention.' },
-  { icon: Stethoscope, name: 'Physician & Schedule Management', desc: 'Weekly clinic rosters, specializations, and authoritative consult fees.' },
-  { icon: Building2, name: 'Department Operations', desc: 'Clinical unit directory, floor mapping, and staffing visibility.' },
-  { icon: Receipt, name: 'Billing & Revenue Cycle', desc: 'Consult, Lab, Pharmacy, and Admission invoicing with partial payments.' },
-  { icon: Pill, name: 'Inventory & Stock Ledger', desc: 'Low-stock alerts, supplier catalog, and immutable stock movements.' },
-  { icon: FileSpreadsheet, name: '7 Role Dashboards & 9 Reports', desc: 'Live MongoDB aggregations with Recharts, CSV, and print/PDF export.' },
-  { icon: ShieldCheck, name: 'Zero-Trust RBAC & Audit Trail', desc: 'Short-lived JWT, rotated HttpOnly cookies, and PHI-redacted audit logs.' }
+const FALLBACK_DEPARTMENTS = [
+  { _id: 'card', code: 'CARD', name: 'Cardiology', location: 'Tower A, Floor 3', description: 'Interventional cardiology, echocardiography, and comprehensive heart care.' },
+  { _id: 'gmed', code: 'GMED', name: 'General Medicine', location: 'Tower A, Floor 2', description: 'Internal medicine, chronic illness management, and adult primary care.' },
+  { _id: 'pedi', code: 'PEDI', name: 'Pediatrics & Neonatology', location: 'Tower B, Floor 2', description: 'Child healthcare, immunization clinics, and newborn intensive care.' },
+  { _id: 'obgy', code: 'OBGY', name: 'Obstetrics & Gynecology', location: 'Tower B, Floor 3', description: 'Maternity care, antenatal clinics, and women’s specialist surgery.' },
+  { _id: 'orth', code: 'ORTH', name: 'Orthopedic Surgery', location: 'Tower A, Floor 4', description: 'Joint replacement, sports injury care, and trauma orthopedics.' },
+  { _id: 'neur', code: 'NEUR', name: 'Neurology', location: 'Tower A, Floor 5', description: 'Stroke response, neuro-diagnostics, and migraine/epilepsy clinics.' },
+  { _id: 'derm', code: 'DERM', name: 'Dermatology', location: 'Tower C, Floor 1', description: 'Clinical dermatology, allergy testing, and skin therapeutics.' },
+  { _id: 'ent', code: 'ENT', name: 'ENT & Head-Neck Surgery', location: 'Tower C, Floor 2', description: 'Ear, nose, throat consultations, audiology, and endoscopic procedures.' }
 ];
 
 const CARE_SHOWCASE = [
   {
     image: caseDiagnosticsImg,
-    category: 'Clinical Pathology & Lab',
-    title: 'Rapid Diagnostic Sample Verification',
+    category: 'Clinical Pathology & Diagnostics',
+    title: 'Fast, Pathologist-Verified Laboratory Testing',
     aspect: 'aspect-[4/3]'
   },
   {
     image: caseConsultationImg,
     category: 'Outpatient & Family Medicine',
-    title: 'Compassionate Connected Patient Care',
+    title: 'Compassionate Patient-Centered Consultations',
     aspect: 'aspect-[4/3]'
   },
   {
     image: caseRadiologyImg,
     category: 'Cardiology & Imaging',
-    title: 'Precision Multidisciplinary Consultations',
+    title: 'Advanced Heart Care & Multidisciplinary Specialists',
     aspect: 'aspect-[4/3]'
   },
   {
     image: aboutTeamImg,
-    category: 'Electronic Medical Records',
-    title: 'Real-Time Bedside Clinical Collaboration',
+    category: '24/7 Inpatient & Nursing Care',
+    title: 'Coordinated Bedside Care Around the Clock',
     aspect: 'aspect-[4/3]'
   }
 ];
 
 const FALLBACK_DOCTORS = [
   {
+    id: '',
+    departmentId: '',
     name: 'Dr. Chathura Jayawardena',
-    specialty: 'Interventional Cardiology',
+    specialty: 'Senior Consultant Interventional Cardiologist',
     department: 'Cardiology',
+    experienceYears: 18,
     image: doctor1Img
   },
   {
+    id: '',
+    departmentId: '',
     name: 'Dr. Dilini Wickramasinghe',
-    specialty: 'Consultant Physician (Internal Medicine)',
+    specialty: 'Senior Consultant Physician (Internal Medicine)',
     department: 'General Medicine',
+    experienceYears: 16,
     image: doctor2Img
   },
   {
+    id: '',
+    departmentId: '',
     name: 'Dr. Kasun Bandara',
     specialty: 'Consultant Pediatrician',
-    department: 'Pediatrics',
+    department: 'Pediatrics & Neonatology',
+    experienceYears: 14,
     image: doctor3Img
   }
 ];
 
-const TEAM_FEEDBACKS = [
+const PATIENT_AND_CLINICAL_TESTIMONIALS = [
   {
     quote:
-      'Having real-time appointment conflict checks, append-only EMR history, and instant verified lab notifications inside one workspace has transformed how our consultants deliver patient care.',
-    author: 'Dr. Chathura Jayawardena',
-    role: 'Senior Consultant Cardiologist',
+      'Booking my cardiology consultation online took less than two minutes. I checked in smoothly at Ward Place, received my verified blood test reports on my phone the same afternoon, and settled my bill with zero queues.',
+    author: 'Kasun Wijesekara',
+    role: 'Cardiology Outpatient • Nugegoda',
     avatar: doctor1Img
   },
   {
     quote:
-      'Our laboratory scientists track every specimen from sample collection to verification without paper slips, and doctors are alerted the moment diagnostic reports are signed off.',
+      'Our diagnostic laboratory works closely with every consultant so blood work, lipid profiles, and cardiac panels are verified rapidly and shared directly with both the doctor and the patient.',
     author: 'Dinesh Lakmal',
     role: 'Chief Medical Laboratory Technologist',
     avatar: doctor3Img
   },
   {
     quote:
-      'Server-priced LKR invoicing automatically pulls consultations, lab investigations, dispensed medicines, and ward stays so our billing desk issues accurate receipts with zero discrepancies.',
+      'From antenatal clinics to pediatric follow-ups, having our family’s medical history, prescriptions, and lab results organized in one patient portal gives us complete peace of mind.',
     author: 'Dr. Dilini Wickramasinghe',
-    role: 'Consultant Physician, General Medicine',
+    role: 'Senior Consultant Physician, General Medicine',
     avatar: doctor2Img
   }
 ];
@@ -194,57 +207,57 @@ const TEAM_FEEDBACKS = [
 const CARE_PROCESS_STEPS = [
   {
     icon: UserCheck,
-    title: 'Patient Intake & Registration',
+    title: 'Create Your Patient Profile',
     description:
-      'Front desk registers the patient with an automated unique PAT-* identifier, demographics, emergency contacts, and verified documents.'
+      'Register online in seconds to receive your digital MetroCare Patient Health ID, emergency contact profile, and secure medical history access.'
   },
   {
     icon: Stethoscope,
-    title: 'Choose Specialist & Open Slot',
+    title: 'Choose Your Specialist & Time Slot',
     description:
-      'Browse hospital departments and active physician schedules to reserve a conflict-validated consultation slot in real time.'
+      'Browse our 10 clinical departments and 20+ senior consultants to reserve a confirmed appointment slot at a time convenient for you.'
   },
   {
-    icon: FileSpreadsheet,
-    title: 'Consultation, EMR & Lab Verification',
+    icon: FlaskConical,
+    title: 'Consultation & Diagnostic Reports',
     description:
-      'Physicians record diagnoses, order lab diagnostics, review verified lab reports, and issue structured digital prescriptions.'
+      'Meet your specialist at Colombo 07, complete any laboratory investigations on-site, and access verified lab reports directly on your portal.'
   },
   {
     icon: Receipt,
-    title: 'Pharmacy Dispensing & Audited Billing',
+    title: 'Pharmacy Collection & Easy Online Payment',
     description:
-      'Pharmacists dispense non-expired inventory atomically while accountants generate server-priced invoices and payment receipts.'
+      'Collect dispensed medications from our hospital pharmacy and settle your itemized LKR bill online via Card, LankaQR, or Bank Transfer.'
   }
 ];
 
-const HOSPITAL_INSIGHTS = [
+const HEALTH_HIGHLIGHTS = [
   {
     image: caseRadiologyImg,
-    badge: 'Clinical EMR',
-    author: 'Medical Board',
-    category: 'Patient Safety',
-    title: 'Append-Only Clinical Records for Safer Care',
+    badge: 'Heart Health',
+    author: 'Cardiology Unit',
+    category: 'Preventive Care',
+    title: 'Comprehensive Executive & Cardiac Screening Packages',
     summary:
-      'Finalized consultations preserve complete versioned amendment histories so care teams always see accurate clinical context.'
+      'Early detection of hypertension, cholesterol, and coronary risk through 12-lead ECG, lipid panels, and consultant cardiologist reviews.'
   },
   {
     image: caseDiagnosticsImg,
-    badge: 'Lab & Pharmacy',
-    author: 'Operations Team',
-    category: 'Automation',
-    title: 'Real-Time Lab Verification & Expiry Control',
+    badge: 'Diagnostics',
+    author: 'Laboratory Services',
+    category: 'Fast Results',
+    title: 'Same-Day Verified Blood Tests & Digital Lab Reports',
     summary:
-      'Automated doctor alerts on verified lab results paired with strict pharmacy stock and expiry safeguards protect every patient.'
+      'Track your laboratory investigations from sample collection to verification and download official PDF reports straight from your patient portal.'
   },
   {
     image: caseConsultationImg,
-    badge: '7-Role RBAC',
-    author: 'Administration',
-    category: 'Security',
-    title: 'Role-Scoped Access Across Every Department',
+    badge: 'Family Care',
+    author: 'Medical Board',
+    category: '24/7 Care',
+    title: 'Round-the-Clock Emergency, Maternity & Pediatric Units',
     summary:
-      'Dedicated workspaces for Doctors, Nurses, Receptionists, Lab Staff, Pharmacists, Accountants, and Administrators.'
+      'Dedicated specialist teams, ICU facilities, and 24/7 ambulance response ready whenever you and your loved ones need urgent care.'
   }
 ];
 
@@ -253,16 +266,18 @@ const LANDING_NAV_LINKS = [
   { id: 'services', label: 'Services' },
   { id: 'about', label: 'About Us' },
   { id: 'doctors', label: 'Doctors' },
-  { id: 'process', label: 'Process' },
-  { id: 'updates', label: 'Insights' }
+  { id: 'process', label: 'How It Works' },
+  { id: 'updates', label: 'Health Hub' }
 ] as const;
 
 export const LandingPage: React.FC = () => {
   const { isAuthenticated, user } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showAllModules, setShowAllModules] = useState(false);
+  const [showAllDepartments, setShowAllDepartments] = useState(false);
   const [feedbackIdx, setFeedbackIdx] = useState(0);
   const [activeNav, setActiveNav] = useState<string>('home');
+  const [quickSearch, setQuickSearch] = useState('');
+  const [quickDept, setQuickDept] = useState('');
 
   const overviewQuery = useQuery({
     queryKey: ['public-hospital-overview'],
@@ -279,28 +294,59 @@ export const LandingPage: React.FC = () => {
   const overview = overviewQuery.data;
   const hospitalName = overview?.hospitalName || 'MetroCare General Hospital';
   const isOnline = overview?.database?.connected === true;
-  const apiDocsUrl = `${(import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')}/docs`;
+  const liveDepartments =
+    overview?.departments && overview.departments.length > 0
+      ? overview.departments
+      : FALLBACK_DEPARTMENTS;
 
-  // Merge live MongoDB Atlas specialist names with studio portraits seamlessly
   const specialistCards = FALLBACK_DOCTORS.map((fallback, idx) => {
     const liveDoc = overview?.doctors?.[idx];
     if (liveDoc) {
       return {
+        id: liveDoc.id,
+        departmentId: liveDoc.departmentId || '',
         name: liveDoc.fullName,
         specialty: liveDoc.specialization,
         department: liveDoc.department,
+        experienceYears: liveDoc.experienceYears,
         image: fallback.image
       };
     }
     return fallback;
   });
 
-  const currentFeedback = TEAM_FEEDBACKS[feedbackIdx];
+  const matchingQuickDoctors = useMemo(() => {
+    const allDocs = overview?.doctors ?? [];
+    if (!quickSearch.trim() && !quickDept) return [];
+    const q = quickSearch.trim().toLowerCase();
+    return allDocs
+      .filter((doc) => {
+        const matchesDept = !quickDept || doc.department === quickDept;
+        const matchesQuery =
+          !q ||
+          doc.fullName.toLowerCase().includes(q) ||
+          doc.specialization.toLowerCase().includes(q) ||
+          doc.department.toLowerCase().includes(q);
+        return matchesDept && matchesQuery;
+      })
+      .slice(0, 6);
+  }, [overview?.doctors, quickSearch, quickDept]);
+
+  const currentFeedback = PATIENT_AND_CLINICAL_TESTIMONIALS[feedbackIdx];
 
   const handlePrevFeedback = () =>
-    setFeedbackIdx((i) => (i === 0 ? TEAM_FEEDBACKS.length - 1 : i - 1));
+    setFeedbackIdx((i) => (i === 0 ? PATIENT_AND_CLINICAL_TESTIMONIALS.length - 1 : i - 1));
   const handleNextFeedback = () =>
-    setFeedbackIdx((i) => (i === TEAM_FEEDBACKS.length - 1 ? 0 : i + 1));
+    setFeedbackIdx((i) => (i === PATIENT_AND_CLINICAL_TESTIMONIALS.length - 1 ? 0 : i + 1));
+
+  const getBookingLink = (doctorId?: string, departmentId?: string) => {
+    if (!isAuthenticated) return '/login';
+    const params = new URLSearchParams();
+    if (doctorId) params.set('doctorId', doctorId);
+    if (departmentId) params.set('departmentId', departmentId);
+    const qs = params.toString();
+    return qs ? `/appointments?${qs}` : '/appointments';
+  };
 
   const renderHospitalTickerRibbon = () => (
     <div className="hms-marquee-wrapper relative overflow-hidden border-y border-navy-800 bg-navy-900 text-white">
@@ -314,38 +360,38 @@ export const LandingPage: React.FC = () => {
             className="flex shrink-0 items-center gap-8 pr-8 whitespace-nowrap"
           >
             <span className="inline-flex items-center gap-2">
-              <Phone className="h-4 w-4 text-clinical-400" />
-              <span>24/7 Emergency Desk: +94 11 269 1111</span>
+              <Phone className="h-4 w-4 text-clinical-200" />
+              <span>24/7 Emergency &amp; Ambulance: +94 11 269 1111</span>
             </span>
-            <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+            <span className="h-1.5 w-1.5 rounded-full bg-clinical-500" />
             <span className="inline-flex items-center gap-2">
-              <Mail className="h-4 w-4 text-clinical-400" />
-              <span>Email: care@metrocare.lk</span>
+              <Mail className="h-4 w-4 text-clinical-200" />
+              <span>Patient Care Desk: care@metrocare.lk</span>
             </span>
-            <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+            <span className="h-1.5 w-1.5 rounded-full bg-clinical-500" />
             <span className="inline-flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-clinical-400" />
+              <ShieldCheck className="h-4 w-4 text-clinical-200" />
               <span>
                 {overview
-                  ? `${overview.stats.departmentsCount} Clinical Departments • ${overview.stats.doctorsCount} Specialist Doctors`
-                  : '10 Clinical Departments • 20 Specialist Doctors'}
+                  ? `${overview.stats.departmentsCount} Clinical Departments • ${overview.stats.doctorsCount} Senior Consultants`
+                  : '10 Clinical Departments • 20 Senior Consultants'}
               </span>
             </span>
-            <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+            <span className="h-1.5 w-1.5 rounded-full bg-clinical-500" />
             <span className="inline-flex items-center gap-2">
-              <BedDouble className="h-4 w-4 text-clinical-400" />
+              <BedDouble className="h-4 w-4 text-clinical-200" />
               <span>
                 {overview
-                  ? `${overview.stats.totalBeds} Ward Beds (${overview.stats.availableBeds} Available Live)`
-                  : '24/7 ICU & Inpatient Bed Management'}
+                  ? `${overview.stats.totalBeds} Ward & ICU Beds (${overview.stats.availableBeds} Available Now)`
+                  : '24/7 ICU & Inpatient Bed Availability'}
               </span>
             </span>
-            <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+            <span className="h-1.5 w-1.5 rounded-full bg-clinical-500" />
             <span className="inline-flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-clinical-400" />
+              <MapPin className="h-4 w-4 text-clinical-200" />
               <span>No. 250, Ward Place, Colombo 07, Sri Lanka</span>
             </span>
-            <span className="h-1.5 w-1.5 rounded-full bg-clinical-400/70" />
+            <span className="h-1.5 w-1.5 rounded-full bg-clinical-500" />
           </div>
         ))}
       </div>
@@ -354,19 +400,19 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div id="home" className="min-h-screen bg-white text-slate-900">
-      {/* Clean Minimal Top Navigation (matching reference layout in Navy + Medical Teal theme) */}
+      {/* Clean Top Navigation */}
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex h-18 max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link to="/" className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-900 text-white shadow-sm">
               <Activity className="h-5 w-5 text-clinical-200" />
             </div>
             <div>
               <p className="font-display text-lg font-extrabold leading-none text-navy-900">
-                MetroCare <span className="text-clinical-600">HMS</span>
+                MetroCare <span className="text-clinical-600">Hospital</span>
               </p>
               <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Hospital Management System
+                Colombo 07 • Sri Lanka
               </p>
             </div>
           </Link>
@@ -382,7 +428,7 @@ export const LandingPage: React.FC = () => {
                   className={cn(
                     'group relative rounded-full px-3.5 py-2 transition-all duration-300 ease-out',
                     'hover:bg-clinical-50/90 hover:text-clinical-700',
-                    isActive ? 'bg-clinical-50/70 text-clinical-700 font-semibold' : 'text-slate-600'
+                    isActive ? 'bg-clinical-50/70 font-semibold text-clinical-700' : 'text-slate-600'
                   )}
                 >
                   <span className="relative z-10">{item.label}</span>
@@ -398,22 +444,13 @@ export const LandingPage: React.FC = () => {
           </nav>
 
           <div className="hidden items-center gap-3 md:flex">
-            <span
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold',
-                isOnline
-                  ? 'border-clinical-200 bg-clinical-50 text-clinical-700'
-                  : 'border-slate-200 bg-slate-50 text-slate-500'
-              )}
+            <a
+              href="tel:+94112691111"
+              className="hidden items-center gap-1.5 rounded-full border border-clinical-200 bg-clinical-50 px-3 py-1.5 text-xs font-semibold text-clinical-700 transition-colors hover:bg-clinical-100 lg:inline-flex"
             >
-              <span
-                className={cn(
-                  'h-1.5 w-1.5 rounded-full',
-                  isOnline ? 'bg-clinical-600' : 'bg-slate-400'
-                )}
-              />
-              {isOnline ? 'Portal Online' : 'HMS Portal'}
-            </span>
+              <Phone className="h-3.5 w-3.5" />
+              <span>24/7: +94 11 269 1111</span>
+            </a>
 
             <Link to={isAuthenticated ? '/dashboard' : '/login'}>
               <Button
@@ -471,17 +508,23 @@ export const LandingPage: React.FC = () => {
       {/* SECTION 1: Centered Editorial Hero with Studio Medical Team Portrait */}
       <section className="relative overflow-hidden bg-gradient-to-b from-navy-50/75 via-slate-50/60 to-white pt-12 sm:pt-16">
         <div className="mx-auto max-w-6xl px-4 text-center sm:px-6 lg:px-8">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-clinical-700">
-            BEST HOSPITAL MANAGEMENT EXPERIENCE
+          <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-clinical-700">
+            <span
+              className={cn(
+                'h-2 w-2 rounded-full',
+                isOnline ? 'bg-clinical-600' : 'bg-slate-400'
+              )}
+            />
+            TRUSTED MULTISPECIALTY CARE IN COLOMBO 07
           </p>
           <h1 className="mx-auto mt-3 max-w-3xl font-display text-4xl font-extrabold leading-[1.12] tracking-tight text-navy-900 sm:text-5xl lg:text-[54px]">
             Providing Top-Level Connected{' '}
             <span className="text-clinical-600">Hospital Care</span>
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
-            {hospitalName} unifies patient registration, specialist scheduling, electronic medical
-            records, clinical laboratories, pharmacy inventory, and audited billing in one secure
-            platform.
+            {hospitalName} brings together Sri Lanka&apos;s leading medical consultants, 24/7
+            emergency &amp; inpatient units, accredited laboratory diagnostics, and instant online
+            doctor channelling for you and your family.
           </p>
 
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3.5">
@@ -535,13 +578,167 @@ export const LandingPage: React.FC = () => {
         {renderHospitalTickerRibbon()}
       </section>
 
-      {/* SECTION 2: Services We Provide (3-Card Grid + Expandable Full 12 Modules) */}
+      {/* REAL-WORLD QUICK CHANNEL / FIND A DOCTOR BAR + LIVE HOSPITAL STATS */}
+      <section className="mx-auto max-w-7xl px-4 pt-10 sm:px-6 lg:px-8">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card sm:p-6">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <div className="shrink-0 lg:pr-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-clinical-700">
+                Instant e-Channelling
+              </p>
+              <h2 className="font-display text-lg font-bold text-navy-900">Find a Specialist</h2>
+            </div>
+
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={quickSearch}
+                onChange={(e) => setQuickSearch(e.target.value)}
+                placeholder="Search doctor name or specialty (e.g., Cardiology, Pediatrics, Dr. Chathura)..."
+                aria-label="Search specialist doctor"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2.5 pl-10 pr-9 text-sm text-navy-900 placeholder:text-slate-400 focus:border-clinical-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-clinical-500/20"
+              />
+              {quickSearch && (
+                <button
+                  type="button"
+                  onClick={() => setQuickSearch('')}
+                  aria-label="Clear doctor search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy-900"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <select
+              value={quickDept}
+              onChange={(e) => setQuickDept(e.target.value)}
+              aria-label="Filter by clinical department"
+              className="rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-sm font-medium text-navy-900 focus:border-clinical-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-clinical-500/20 lg:w-60"
+            >
+              <option value="">All Clinical Departments</option>
+              {liveDepartments.map((d) => (
+                <option key={d._id} value={d.name}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+
+            <Link to={isAuthenticated ? '/doctors' : '/login'} className="shrink-0">
+              <Button variant="clinical" className="w-full whitespace-nowrap rounded-xl lg:w-auto">
+                {isAuthenticated ? 'Browse All Doctors' : 'Channel a Doctor'}
+              </Button>
+            </Link>
+          </div>
+
+          {/* Live Matching Specialists Dropdown Panel */}
+          {(quickSearch.trim() || quickDept) && (
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              {matchingQuickDoctors.length === 0 ? (
+                <p className="text-center text-xs text-slate-500">
+                  No consultants matched your search. Try another specialty or clear filters.
+                </p>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {matchingQuickDoctors.map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 text-xs transition-colors hover:border-clinical-500/40 hover:bg-white"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded-full bg-clinical-50 px-2.5 py-0.5 text-[10px] font-bold text-clinical-700">
+                            {doc.department}
+                          </span>
+                          <span className="font-semibold text-navy-900 tabular-nums">
+                            {doc.consultationFee ? formatCurrency(doc.consultationFee) : 'LKR 4,000+'}
+                          </span>
+                        </div>
+                        <p className="mt-2 font-display text-sm font-bold text-navy-900">
+                          {doc.fullName}
+                        </p>
+                        <p className="mt-0.5 text-slate-600 line-clamp-1">{doc.specialization}</p>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between border-t border-slate-200/70 pt-2.5">
+                        <span className="text-[11px] text-slate-500">
+                          {doc.experienceYears}+ yrs experience
+                        </span>
+                        <Link
+                          to={getBookingLink(doc.id, doc.departmentId)}
+                          className="inline-flex items-center gap-1 font-semibold text-clinical-700 hover:underline"
+                        >
+                          <span>Book Now</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Live Hospital Trust Metrics Strip */}
+        <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="flex items-center gap-3.5 rounded-2xl border border-slate-200/90 bg-slate-50/60 p-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy-900 text-clinical-200">
+              <Stethoscope className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="font-display text-2xl font-extrabold text-navy-900 tabular-nums">
+                {overview ? `${overview.stats.doctorsCount}+` : '20+'}
+              </p>
+              <p className="text-xs font-medium text-slate-600">Specialist Consultants</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3.5 rounded-2xl border border-slate-200/90 bg-slate-50/60 p-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-clinical-600 text-white">
+              <Building2 className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="font-display text-2xl font-extrabold text-navy-900 tabular-nums">
+                {overview ? overview.stats.departmentsCount : 10}
+              </p>
+              <p className="text-xs font-medium text-slate-600">Clinical Departments</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3.5 rounded-2xl border border-slate-200/90 bg-slate-50/60 p-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy-900 text-clinical-200">
+              <BedDouble className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="font-display text-2xl font-extrabold text-navy-900 tabular-nums">
+                {overview ? `${overview.stats.totalBeds}` : '24'}
+              </p>
+              <p className="text-xs font-medium text-slate-600">Ward &amp; ICU Beds</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3.5 rounded-2xl border border-slate-200/90 bg-slate-50/60 p-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-clinical-600 text-white">
+              <FlaskConical className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="font-display text-2xl font-extrabold text-navy-900 tabular-nums">
+                {overview ? `${overview.stats.labTestsCount}+` : '12+'}
+              </p>
+              <p className="text-xs font-medium text-slate-600">Diagnostic Lab Panels</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 2: Services We Provide (3-Card Grid + Live 10 Clinical Departments) */}
       <section id="services" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-200 bg-clinical-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-clinical-700">
               <span className="h-1.5 w-1.5 rounded-full bg-clinical-600" />
-              Our Services
+              Centres of Excellence
             </span>
             <h2 className="mt-3 font-display text-3xl font-bold text-navy-900 sm:text-4xl">
               Services We Provide
@@ -550,10 +747,12 @@ export const LandingPage: React.FC = () => {
 
           <Button
             variant="outline"
-            onClick={() => setShowAllModules((prev) => !prev)}
+            onClick={() => setShowAllDepartments((prev) => !prev)}
             className="border-navy-200 text-navy-900 hover:bg-navy-50"
           >
-            {showAllModules ? 'Show Core Services' : 'View All 12 HMS Modules'}
+            {showAllDepartments
+              ? 'Hide Clinical Departments'
+              : `View All ${liveDepartments.length} Clinical Departments`}
           </Button>
         </div>
 
@@ -563,7 +762,7 @@ export const LandingPage: React.FC = () => {
             return (
               <div
                 key={svc.title}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-card transition-all hover:border-clinical-300 hover:shadow-card-hover"
+                className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-card transition-all hover:border-clinical-500/40 hover:shadow-card-hover"
               >
                 <div>
                   <div
@@ -589,10 +788,10 @@ export const LandingPage: React.FC = () => {
                 </div>
 
                 <Link
-                  to={isAuthenticated ? '/dashboard' : '/login'}
+                  to={isAuthenticated ? '/appointments' : '/login'}
                   className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-navy-900 transition-colors hover:text-clinical-700"
                 >
-                  <span>Explore Portal</span>
+                  <span>Book Consultation</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
@@ -600,46 +799,59 @@ export const LandingPage: React.FC = () => {
           })}
         </div>
 
-        {/* Expandable Full HMS Module Directory */}
-        {showAllModules && (
+        {/* Expandable Live Clinical Departments Directory */}
+        {showAllDepartments && (
           <div className="mt-6 grid gap-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-6 sm:grid-cols-2 lg:grid-cols-4">
-            {EXTRA_HMS_MODULES.map((m) => {
-              const Icon = m.icon;
-              return (
-                <div key={m.name} className="rounded-xl border border-slate-200 bg-white p-4">
+            {liveDepartments.map((dept) => (
+              <div
+                key={dept._id}
+                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-clinical-500/40"
+              >
+                <div>
                   <div className="flex items-center gap-2.5">
-                    <Icon className="h-4 w-4 text-clinical-600" />
-                    <h4 className="text-sm font-bold text-navy-900">{m.name}</h4>
+                    <Building2 className="h-4 w-4 shrink-0 text-clinical-600" />
+                    <h4 className="text-sm font-bold text-navy-900">{dept.name}</h4>
                   </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{m.desc}</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 line-clamp-2">
+                    {dept.description ||
+                      'Specialist consultations, inpatient care, and modern diagnostics.'}
+                  </p>
                 </div>
-              );
-            })}
+                <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px]">
+                  <span className="text-slate-500">{dept.location || 'Main Clinical Wing'}</span>
+                  <Link
+                    to={getBookingLink(undefined, dept._id)}
+                    className="font-semibold text-clinical-700 hover:underline"
+                  >
+                    Book →
+                  </Link>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </section>
 
-      {/* SECTION 3: About Us — Split Editorial Photo + Floating Metric Card */}
-      <section id="about" className="bg-slate-50/90 py-16 lg:py-22">
+      {/* SECTION 3: About Us — Split Editorial Photo + Floating 24/7 Care Badge */}
+      <section id="about" className="bg-slate-50/90 py-16 lg:py-20">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
           <div className="relative lg:col-span-6">
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-card">
               <img
                 src={aboutTeamImg}
-                alt="MetroCare physician and nurse reviewing clinical records"
+                alt="MetroCare physician and nurse reviewing patient care plan"
                 className="aspect-[4/3] w-full rounded-xl object-cover"
               />
             </div>
 
-            {/* Floating Clinical Stat Badge (matching sample top-left badge) */}
             <div className="absolute left-5 top-5 rounded-xl border border-slate-200/90 bg-white/95 px-4 py-3 shadow-modal backdrop-blur">
               <div className="flex items-center gap-3">
                 <span className="font-display text-3xl font-extrabold text-clinical-600 tabular-nums">
                   24/7
                 </span>
                 <div className="text-xs font-semibold leading-tight text-navy-900">
-                  <p>Clinical</p>
-                  <p className="text-slate-500">Operations</p>
+                  <p>Emergency</p>
+                  <p className="text-slate-500">&amp; ICU Care</p>
                 </div>
               </div>
             </div>
@@ -648,41 +860,44 @@ export const LandingPage: React.FC = () => {
           <div className="lg:col-span-6">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-200 bg-white px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-clinical-700">
               <span className="h-1.5 w-1.5 rounded-full bg-clinical-600" />
-              About MetroCare HMS
+              About MetroCare Hospital
             </span>
 
             <h2 className="mt-3 font-display text-3xl font-bold leading-tight text-navy-900 sm:text-4xl">
-              Precision Technology for Modern Patient Care
+              Compassionate Specialists &amp; Modern Clinical Care
             </h2>
 
             <p className="mt-4 text-sm leading-relaxed text-slate-600 sm:text-base">
-              Built on an enterprise MERN and TypeScript architecture backed by MongoDB Atlas,
-              MetroCare HMS empowers doctors, nurses, lab scientists, pharmacists, receptionists,
-              and accountants with real-time clinical visibility and strict role-based security.
+              Located in the heart of Colombo 07, {hospitalName} combines senior board-certified
+              consultants, modern diagnostic laboratories, 24-hour pharmacy services, and seamless
+              digital patient records so every visit is fast, transparent, and reassuring.
             </p>
 
             <ul className="mt-6 space-y-3 text-sm font-medium text-slate-700">
               <li className="flex items-center gap-2.5">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-clinical-600" />
-                <span>Outpatient Specialist Clinics: Monday – Friday, 8:00 AM – 8:00 PM</span>
+                <span>Outpatient Specialist Clinics: Monday – Saturday, 8:00 AM – 8:00 PM</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-clinical-600" />
-                <span>Clinical Diagnostics & Pharmacy: Daily, 6:00 AM – 10:00 PM</span>
+                <span>Diagnostic Laboratory &amp; Hospital Pharmacy: Daily, 6:00 AM – 10:00 PM</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-clinical-600" />
-                <span>Emergency Ward, ICU & Inpatient Admissions: Open 24 Hours / 7 Days</span>
+                <span>Emergency Unit, ICU &amp; Inpatient Admissions: Open 24 Hours / 7 Days</span>
               </li>
             </ul>
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link to={isAuthenticated ? '/dashboard' : '/register'}>
                 <Button variant="clinical" size="lg">
-                  {isAuthenticated ? 'Enter Workspace' : 'Register as Patient'}
+                  {isAuthenticated ? 'Open Patient Portal' : 'Register as Patient'}
                 </Button>
               </Link>
-              <Link to="/login" className="text-sm font-semibold text-navy-800 hover:text-clinical-700 hover:underline">
+              <Link
+                to="/login"
+                className="text-sm font-semibold text-navy-800 hover:text-clinical-700 hover:underline"
+              >
                 Already registered? Login →
               </Link>
             </div>
@@ -690,7 +905,7 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* SECTION 4: Specialized Hospital Care (2x2 Editorial Photo Grid — matching "Our Recent Cases") */}
+      {/* SECTION 4: Specialized Hospital Care (2x2 Editorial Photo Grid) */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
         <div className="text-center">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-200 bg-clinical-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-clinical-700">
@@ -735,41 +950,74 @@ export const LandingPage: React.FC = () => {
             <h2 className="mt-3 font-display text-3xl font-bold text-navy-900 sm:text-4xl">
               Meet Our Specialist Doctors
             </h2>
+            <p className="mx-auto mt-2 max-w-xl text-sm text-slate-600">
+              Senior Sri Lankan consultants across Cardiology, Internal Medicine, Pediatrics,
+              Orthopedics, Neurology, and more.
+            </p>
           </div>
 
           <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {specialistCards.map((doc) => (
-              <div key={doc.name} className="text-center">
-                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-card">
-                  <img
-                    src={doc.image}
-                    alt={doc.name}
-                    className="aspect-[3/4] w-full rounded-xl object-cover object-top"
-                  />
+              <div
+                key={doc.name}
+                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3 text-center shadow-card transition-all hover:-translate-y-0.5 hover:shadow-card-hover"
+              >
+                <div>
+                  <div className="overflow-hidden rounded-xl bg-slate-100">
+                    <img
+                      src={doc.image}
+                      alt={doc.name}
+                      className="aspect-[3/4] w-full object-cover object-top"
+                    />
+                  </div>
+                  <div className="px-2 pt-4">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-clinical-50 px-2.5 py-0.5 text-[11px] font-semibold text-clinical-700">
+                      <Award className="h-3 w-3" />
+                      {doc.department} • {doc.experienceYears}+ yrs
+                    </span>
+                    <h3 className="mt-2 font-display text-lg font-bold text-navy-900">
+                      {doc.name}
+                    </h3>
+                    <p className="mt-0.5 text-xs font-medium text-slate-600">{doc.specialty}</p>
+                  </div>
                 </div>
-                <div className="mt-4">
-                  <h3 className="font-display text-lg font-bold text-navy-900">
-                    {doc.name}{' '}
-                    <span className="text-xs font-medium text-slate-500">{doc.department}</span>
-                  </h3>
-                  <p className="mt-0.5 text-xs font-medium text-clinical-700">{doc.specialty}</p>
+
+                <div className="mt-4 px-2 pb-1">
+                  <Link to={getBookingLink(doc.id, doc.departmentId)}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full rounded-xl border-navy-200 text-navy-900 hover:border-clinical-600 hover:bg-clinical-50 hover:text-clinical-700"
+                      rightIcon={<CalendarDays className="h-3.5 w-3.5" />}
+                    >
+                      Book Consultation
+                    </Button>
+                  </Link>
                 </div>
               </div>
             ))}
           </div>
+
+          <div className="mt-9 text-center">
+            <Link to={isAuthenticated ? '/doctors' : '/login'}>
+              <Button variant="clinical" size="lg" rightIcon={<ArrowRight className="h-4 w-4" />}>
+                View All {overview ? overview.stats.doctorsCount : 20} Specialists
+              </Button>
+            </Link>
+          </div>
         </div>
       </section>
 
-      {/* SECTION 6: Clinical Team Feedback Carousel (matching "Patients Feedbacks") */}
+      {/* SECTION 6: Patient & Clinical Care Stories Carousel */}
       <section className="mx-auto max-w-5xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-200 bg-clinical-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-clinical-700">
               <span className="h-1.5 w-1.5 rounded-full bg-clinical-600" />
-              Clinical Impact
+              Patient Experience
             </span>
             <h2 className="mt-3 font-display text-3xl font-bold text-navy-900 sm:text-4xl">
-              Trusted by Care Teams
+              Trusted by Patients &amp; Care Teams
             </h2>
           </div>
 
@@ -800,7 +1048,7 @@ export const LandingPage: React.FC = () => {
         </div>
 
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
-          {TEAM_FEEDBACKS.map((fb, idx) => {
+          {PATIENT_AND_CLINICAL_TESTIMONIALS.map((fb, idx) => {
             const active = idx === feedbackIdx;
             return (
               <button
@@ -814,7 +1062,7 @@ export const LandingPage: React.FC = () => {
                     : 'border-slate-200 bg-white hover:border-slate-300'
                 )}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex min-w-0 items-center gap-3">
                   <img
                     src={fb.avatar}
                     alt={fb.author}
@@ -837,7 +1085,7 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* SECTION 7: How It Works — Appointment & Care Process Timeline */}
+      {/* SECTION 7: How It Works — Patient Care Journey */}
       <section id="process" className="bg-slate-50/90 py-16 lg:py-20">
         <div className="mx-auto grid max-w-7xl items-start gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
           <div className="lg:col-span-5">
@@ -846,18 +1094,17 @@ export const LandingPage: React.FC = () => {
               How It Works
             </span>
             <h2 className="mt-3 font-display text-3xl font-bold text-navy-900 sm:text-4xl">
-              Appointment & Care Process
+              Your Seamless Hospital Visit Journey
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-slate-600 sm:text-base">
-              Every step from initial patient check-in through laboratory verification, pharmacy
-              dispensing, and billing reconciliation is synchronized in real time across your
-              hospital roles.
+              From online specialist booking to laboratory diagnostics, pharmacy collection, and
+              digital payment receipts, every step of your care is connected in one place.
             </p>
 
             <div className="mt-7">
-              <Link to={isAuthenticated ? '/dashboard' : '/login'}>
+              <Link to={isAuthenticated ? '/dashboard' : '/register'}>
                 <Button size="lg" rightIcon={<ArrowRight className="h-4 w-4" />}>
-                  {isAuthenticated ? 'Go to Dashboard' : 'Sign In to Begin'}
+                  {isAuthenticated ? 'Go to Dashboard' : 'Get Started Today'}
                 </Button>
               </Link>
             </div>
@@ -892,20 +1139,20 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* SECTION 8: Hospital Highlights & Updates (3-Column News/Insights Grid) */}
+      {/* SECTION 8: Health Hub & Hospital Facilities */}
       <section id="updates" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
         <div className="text-center">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-200 bg-clinical-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-clinical-700">
             <span className="h-1.5 w-1.5 rounded-full bg-clinical-600" />
-            Platform Capabilities
+            Health Hub
           </span>
           <h2 className="mt-3 font-display text-3xl font-bold text-navy-900 sm:text-4xl">
-            Clinical Highlights & System Safeguards
+            Preventive Care &amp; Hospital Facilities
           </h2>
         </div>
 
         <div className="mt-10 grid gap-6 md:grid-cols-3">
-          {HOSPITAL_INSIGHTS.map((card) => (
+          {HEALTH_HIGHLIGHTS.map((card) => (
             <article
               key={card.title}
               className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card transition-shadow hover:shadow-card-hover"
@@ -924,9 +1171,9 @@ export const LandingPage: React.FC = () => {
               <div className="flex flex-1 flex-col justify-between p-5">
                 <div>
                   <div className="flex items-center gap-3 text-xs text-slate-500">
-                    <span>By {card.author}</span>
+                    <span>{card.author}</span>
                     <span>•</span>
-                    <span className="inline-flex items-center gap-1 text-clinical-700 font-medium">
+                    <span className="inline-flex items-center gap-1 font-medium text-clinical-700">
                       <Clock className="h-3.5 w-3.5" />
                       {card.category}
                     </span>
@@ -938,9 +1185,13 @@ export const LandingPage: React.FC = () => {
                 </div>
 
                 <div className="mt-5">
-                  <Link to={isAuthenticated ? '/dashboard' : '/login'}>
-                    <Button variant="outline" size="sm" className="border-clinical-600 text-clinical-700 hover:bg-clinical-50">
-                      Open Portal
+                  <Link to={isAuthenticated ? '/appointments' : '/login'}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="border-clinical-600 text-clinical-700 hover:bg-clinical-50"
+                    >
+                      Book Now
                     </Button>
                   </Link>
                 </div>
@@ -950,10 +1201,10 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Bottom Continuously Scrolling Contact & Status Banner Strip */}
+      {/* Bottom Continuously Scrolling Contact & Emergency Ribbon */}
       {renderHospitalTickerRibbon()}
 
-      {/* Clean 3-Column Commercial Footer */}
+      {/* Clean 3-Column Commercial Hospital Footer */}
       <footer className="bg-slate-50 pt-14 pb-8 text-slate-600">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid gap-10 pb-10 md:grid-cols-12">
@@ -963,32 +1214,34 @@ export const LandingPage: React.FC = () => {
                   <Activity className="h-5 w-5 text-clinical-200" />
                 </div>
                 <span className="font-display text-lg font-extrabold text-navy-900">
-                  MetroCare <span className="text-clinical-600">HMS</span>
+                  MetroCare <span className="text-clinical-600">Hospital</span>
                 </span>
               </div>
               <p className="mt-3 max-w-xs text-xs leading-relaxed text-slate-500">
-                Enterprise MERN + TypeScript Hospital Management System engineered for clinical
-                safety, role-based security, and real-time operational visibility.
+                Trusted multispecialty hospital in Colombo 07 offering 24/7 emergency response,
+                specialist consultations, accredited diagnostics, and compassionate inpatient care.
               </p>
+              <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-navy-900 ring-1 ring-slate-200">
+                <Pill className="h-3.5 w-3.5 text-clinical-600" />
+                <span>24/7 Hospital Pharmacy &amp; Lab Services</span>
+              </div>
             </div>
 
             <div className="md:col-span-4">
-              <h4 className="font-display text-sm font-bold text-navy-900">Hospital Platform</h4>
+              <h4 className="font-display text-sm font-bold text-navy-900">Quick Links</h4>
               <div className="mt-3 grid grid-cols-2 gap-y-2 text-xs">
                 <a href="#home" className="hover:text-navy-900">Home</a>
                 <a href="#services" className="hover:text-navy-900">Services</a>
                 <a href="#about" className="hover:text-navy-900">About Us</a>
                 <a href="#doctors" className="hover:text-navy-900">Specialists</a>
-                <a href="#process" className="hover:text-navy-900">Care Process</a>
+                <a href="#process" className="hover:text-navy-900">How It Works</a>
+                <a href="#updates" className="hover:text-navy-900">Health Hub</a>
                 <Link to="/login" className="font-semibold text-clinical-700 hover:underline">
-                  Login
+                  Patient &amp; Staff Login
                 </Link>
                 <Link to="/register" className="font-semibold text-navy-900 hover:underline">
                   Patient Sign Up
                 </Link>
-                <a href={apiDocsUrl} target="_blank" rel="noreferrer" className="hover:text-navy-900">
-                  API Docs
-                </a>
                 <Link to="/forgot-password" className="hover:text-navy-900">
                   Reset Password
                 </Link>
@@ -996,19 +1249,19 @@ export const LandingPage: React.FC = () => {
             </div>
 
             <div className="md:col-span-4">
-              <h4 className="font-display text-sm font-bold text-navy-900">Contact Info</h4>
+              <h4 className="font-display text-sm font-bold text-navy-900">Contact &amp; Visiting Hours</h4>
               <ul className="mt-3 space-y-2 text-xs">
+                <li className="flex items-center gap-2">
+                  <Phone className="h-3.5 w-3.5 text-clinical-600" />
+                  <span>24/7 Hotline: +94 11 269 1111</span>
+                </li>
                 <li className="flex items-center gap-2">
                   <Mail className="h-3.5 w-3.5 text-clinical-600" />
                   <span>care@metrocare.lk</span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <Phone className="h-3.5 w-3.5 text-clinical-600" />
-                  <span>+94 11 269 1111</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Globe className="h-3.5 w-3.5 text-clinical-600" />
-                  <span>MetroCare Clinical Portal (v1.0)</span>
+                  <Clock className="h-3.5 w-3.5 text-clinical-600" />
+                  <span>Ward Visiting: Daily 11:00 AM – 1:00 PM &amp; 5:00 PM – 7:00 PM</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <MapPin className="h-3.5 w-3.5 text-clinical-600" />
