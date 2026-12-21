@@ -153,3 +153,19 @@ export const confirmStripeCheckoutSchema = z.object({
     sessionId: z.string().trim().min(10, 'Valid Stripe session ID is required').max(200)
   })
 });
+
+export const processOnlineGatewayPaymentSchema = z.object({
+  body: z.object({
+    invoiceId: objectId,
+    amount: z.coerce.number().positive('Payment amount must be greater than zero'),
+    channel: z.enum(['Card', 'QR']),
+    cardBrand: z.enum(['Visa', 'Mastercard', 'Amex', 'Card']).optional(),
+    cardLast4: z
+      .string()
+      .trim()
+      .regex(/^\d{4}$/, 'Card last 4 digits must be numeric')
+      .optional(),
+    cardholderName: z.string().trim().max(100).optional(),
+    qrReference: z.string().trim().max(80).optional()
+  })
+});

@@ -59,7 +59,7 @@ export const BillingPage: React.FC = () => {
     const cancelled = searchParams.get('stripe_cancelled');
 
     if (cancelled) {
-      toast.info('Stripe Checkout Cancelled', 'No payment was charged. You can retry anytime.');
+      toast.info('Payment Cancelled', 'No payment was charged. You can retry anytime.');
       setSearchParams({}, { replace: true });
       return;
     }
@@ -71,10 +71,10 @@ export const BillingPage: React.FC = () => {
         .confirmStripeCheckout(sessionId)
         .then((res) => {
           toast.success(
-            'Stripe Payment Successful',
+            'Online Payment Successful',
             res.payment?.receiptNumber
               ? `Verified receipt ${res.payment.receiptNumber} issued and invoice updated.`
-              : 'Your Stripe card payment has been verified.'
+              : 'Your online card payment has been verified.'
           );
           void queryClient.invalidateQueries({ queryKey: ['invoices'] });
           void queryClient.invalidateQueries({ queryKey: ['payments'] });
@@ -84,7 +84,7 @@ export const BillingPage: React.FC = () => {
           }
         })
         .catch((err) => {
-          toast.error('Stripe Verification Failed', extractApiErrorMessage(err));
+          toast.error('Payment Verification Failed', extractApiErrorMessage(err));
         })
         .finally(() => {
           setVerifyingStripe(false);
@@ -383,7 +383,7 @@ export const BillingPage: React.FC = () => {
 
       {verifyingStripe && (
         <div className="mb-4 rounded-xl border border-clinical-200 bg-clinical-50 px-4 py-3 text-sm font-medium text-clinical-800">
-          Verifying your Stripe card payment and generating official receipt...
+          Verifying your online payment and generating official receipt...
         </div>
       )}
 

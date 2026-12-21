@@ -239,5 +239,22 @@ export const pharmacyBillingService = {
       }>
     >(`${API_ENDPOINTS.PAYMENTS}/stripe/confirm`, { sessionId });
     return res.data.data;
+  },
+  async processOnlineCheckout(payload: {
+    invoiceId: string;
+    amount: number;
+    channel: 'Card' | 'QR';
+    cardBrand?: 'Visa' | 'Mastercard' | 'Amex' | 'Card';
+    cardLast4?: string;
+    cardholderName?: string;
+    qrReference?: string;
+  }) {
+    const res = await axiosClient.post<
+      ApiSuccessResponse<{
+        payment: PaymentRow;
+        invoice: InvoiceRow;
+      }>
+    >(`${API_ENDPOINTS.PAYMENTS}/online-checkout`, payload);
+    return res.data.data;
   }
 };

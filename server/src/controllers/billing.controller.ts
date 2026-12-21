@@ -65,5 +65,10 @@ export const createStripeCheckout = asyncHandler(async (req: Request, res: Respo
 
 export const confirmStripeCheckout = asyncHandler(async (req: Request, res: Response) => {
   const result = await stripeService.confirmStripeCheckoutSession(req.body.sessionId, req);
-  sendSuccess(req, res, result, 'Stripe payment verified and receipt recorded');
+  sendSuccess(req, res, result, 'Online payment verified and receipt recorded');
+});
+
+export const processOnlineGatewayPayment = asyncHandler(async (req: Request, res: Response) => {
+  const result = await stripeService.processOnlineGatewayPayment(req.body, req);
+  sendSuccess(req, res, result, 'Online payment completed and official receipt issued', 201);
 });

@@ -8,6 +8,7 @@ import {
   confirmStripeCheckoutSchema,
   createInvoiceSchema,
   createStripeCheckoutSchema,
+  processOnlineGatewayPaymentSchema,
   recordPaymentSchema,
   refundPaymentSchema,
   submitPatientPaymentSchema,
@@ -63,6 +64,12 @@ paymentRouter.post(
   authorizePermission([PERMISSIONS.PAYMENTS_READ, PERMISSIONS.PAYMENTS_RECORD]),
   validateRequest(confirmStripeCheckoutSchema),
   billingController.confirmStripeCheckout
+);
+paymentRouter.post(
+  '/online-checkout',
+  authorizePermission([PERMISSIONS.PAYMENTS_READ, PERMISSIONS.PAYMENTS_RECORD]),
+  validateRequest(processOnlineGatewayPaymentSchema),
+  billingController.processOnlineGatewayPayment
 );
 paymentRouter.patch(
   '/:id/verify',
