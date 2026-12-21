@@ -40,6 +40,7 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
     res,
     {
       accessToken: result.accessToken,
+      csrfToken: result.csrfToken,
       user: result.user
     },
     'Signed in successfully'
@@ -57,6 +58,7 @@ export const registerPatient = asyncHandler(async (req: Request, res: Response) 
     res,
     {
       accessToken: result.accessToken,
+      csrfToken: result.csrfToken,
       user: result.user
     },
     'Patient account created successfully',
@@ -80,6 +82,7 @@ export const refresh = asyncHandler(async (req: Request, res: Response) => {
     res,
     {
       accessToken: result.accessToken,
+      csrfToken: result.csrfToken,
       user: result.user
     },
     'Session refreshed'
@@ -90,8 +93,8 @@ export const logout = asyncHandler(async (req: Request, res: Response) => {
   const rawToken = req.cookies?.[REFRESH_COOKIE_NAME];
   await authService.logoutSession(typeof rawToken === 'string' ? rawToken : undefined, req);
 
-  res.clearCookie(REFRESH_COOKIE_NAME, { path: `${env.API_PREFIX}/auth` });
-  res.clearCookie(CSRF_COOKIE_NAME, { path: '/' });
+  res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieOptions());
+  res.clearCookie(CSRF_COOKIE_NAME, getCsrfCookieOptions());
 
   sendSuccess(req, res, null, 'Signed out successfully');
 });
@@ -100,8 +103,8 @@ export const logoutAll = asyncHandler(async (req: Request, res: Response) => {
   if (!req.user) throw new UnauthorizedError();
   await authService.logoutAllSessions(req.user.userId, req);
 
-  res.clearCookie(REFRESH_COOKIE_NAME, { path: `${env.API_PREFIX}/auth` });
-  res.clearCookie(CSRF_COOKIE_NAME, { path: '/' });
+  res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieOptions());
+  res.clearCookie(CSRF_COOKIE_NAME, getCsrfCookieOptions());
 
   sendSuccess(req, res, null, 'Signed out from all active sessions');
 });

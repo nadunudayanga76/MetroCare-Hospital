@@ -1,10 +1,11 @@
-import { axiosClient } from '@/api/axiosClient';
+import { axiosClient, setCsrfToken } from '@/api/axiosClient';
 import { API_ENDPOINTS } from '@/api/endpoints';
 import { ApiSuccessResponse } from '@/types/api.types';
 import { AuthUser } from '@/types/auth.types';
 
 export interface LoginResponseData {
   accessToken: string;
+  csrfToken?: string;
   user: AuthUser;
 }
 
@@ -34,6 +35,7 @@ export const authService = {
       API_ENDPOINTS.AUTH.LOGIN,
       { identifier, password }
     );
+    if (res.data.data.csrfToken) setCsrfToken(res.data.data.csrfToken);
     return res.data.data;
   },
 
@@ -42,6 +44,7 @@ export const authService = {
       API_ENDPOINTS.AUTH.REGISTER_PATIENT,
       payload
     );
+    if (res.data.data.csrfToken) setCsrfToken(res.data.data.csrfToken);
     return res.data.data;
   },
 
@@ -49,15 +52,24 @@ export const authService = {
     const res = await axiosClient.post<ApiSuccessResponse<LoginResponseData>>(
       API_ENDPOINTS.AUTH.REFRESH
     );
+    if (res.data.data.csrfToken) setCsrfToken(res.data.data.csrfToken);
     return res.data.data;
   },
 
   async logout(): Promise<void> {
-    await axiosClient.post(API_ENDPOINTS.AUTH.LOGOUT);
+    try {
+      await axiosClient.post(API_ENDPOINTS.AUTH.LOGOUT);
+    } finally {
+      setCsrfToken(null);
+    }
   },
 
   async logoutAll(): Promise<void> {
-    await axiosClient.post(API_ENDPOINTS.AUTH.LOGOUT_ALL);
+    try {
+      await axiosClient.post(API_ENDPOINTS.AUTH.LOGOUT_ALL);
+    } finally {
+      setCsrfToken(null);
+    }
   },
 
   async getMe(): Promise<AuthUser> {

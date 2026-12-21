@@ -4,6 +4,8 @@ import { ApiErrorResponse } from '@/types/api.types';
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
 let inMemoryAccessToken: string | null = null;
+let inMemoryCsrfToken: string | null = null;
+const CSRF_STORAGE_KEY = 'hms_csrf_token';
 
 export function setAccessToken(token: string | null): void {
   inMemoryAccessToken = token;
@@ -13,10 +15,39 @@ export function getAccessToken(): string | null {
   return inMemoryAccessToken;
 }
 
+export function setCsrfToken(token: string | null): void {
+  inMemoryCsrfToken = token;
+  if (typeof window !== 'undefined') {
+    try {
+      if (token) {
+        window.sessionStorage.setItem(CSRF_STORAGE_KEY, token);
+      } else {
+        window.sessionStorage.removeItem(CSRF_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+}
+
 function getCookieValue(name: string): string | null {
   if (typeof document === 'undefined') return null;
   const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`));
   return match ? decodeURIComponent(match[2]) : null;
+}
+
+function getEffectiveCsrfToken(): string | null {
+  const fromCookie = getCookieValue('csrf_token');
+  if (fromCookie) return fromCookie;
+  if (inMemoryCsrfToken) return inMemoryCsrfToken;
+  if (typeof window !== 'undefined') {
+    try {
+      return window.sessionStorage.getItem(CSRF_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 export const axiosClient = axios.create({
@@ -33,7 +64,7 @@ axiosClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
     config.headers.Authorization = `Bearer ${inMemoryAccessToken}`;
   }
 
-  const csrfToken = getCookieValue('csrf_token');
+  const csrfToken = getEffectiveCsrfToken();
   if (csrfToken) {
     config.headers['X-CSRF-Token'] = csrfToken;
   }
@@ -96,11 +127,15 @@ axiosClient.interceptors.response.use(
           {
             withCredentials: true,
             headers: {
-              'X-CSRF-Token': getCookieValue('csrf_token') || ''
+              'X-CSRF-Token': getEffectiveCsrfToken() || ''
             }
           }
         );
         const newToken: string | undefined = refreshRes.data?.data?.accessToken;
+        const nextCsrf: string | undefined = refreshRes.data?.data?.csrfToken;
+        if (nextCsrf) {
+          setCsrfToken(nextCsrf);
+        }
         if (newToken) {
           setAccessToken(newToken);
           processQueue(null, newToken);
