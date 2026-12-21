@@ -17,7 +17,6 @@ import {
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Button } from '@/components/common/Button';
 import { Input, Textarea } from '@/components/common/Input';
-import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { PaymentRow, pharmacyBillingService } from '@/services/pharmacyBilling.service';
 import { formatCurrency } from '@/utils/formatters';
@@ -37,23 +36,61 @@ interface PatientPayModalProps {
 }
 
 type PayChannel = 'card' | 'qr' | 'bank';
+type CardBrand = 'Visa' | 'Mastercard' | 'Amex' | 'Card';
 
-function detectCardBrand(digits: string): 'Visa' | 'Mastercard' | 'Amex' | 'Card' {
+function detectCardBrand(digits: string): CardBrand {
   if (digits.startsWith('4')) return 'Visa';
   if (/^5[1-5]/.test(digits) || /^2[2-7]/.test(digits)) return 'Mastercard';
   if (/^3[47]/.test(digits)) return 'Amex';
   return 'Card';
 }
 
-function formatCardDisplay(digits: string): string {
+function formatCardInput(digits: string): string {
   const clean = digits.replace(/\D/g, '').slice(0, 16);
   const groups = clean.match(/.{1,4}/g);
-  return groups ? groups.join(' - ') : '';
+  return groups ? groups.join('  ') : '';
 }
+
+function formatLiveCardGroups(digits: string): string[] {
+  const clean = digits.replace(/\D/g, '').slice(0, 16);
+  const padded = clean.padEnd(16, '•');
+  return [padded.slice(0, 4), padded.slice(4, 8), padded.slice(8, 12), padded.slice(12, 16)];
+}
+
+function formatChannelLabel(channel: PayChannel, brand: CardBrand): string {
+  if (channel === 'qr') return 'LankaQR Scan & Pay';
+  if (channel === 'bank') return 'Bank Transfer';
+  if (brand === 'Mastercard') return 'Mastercard';
+  if (brand === 'Visa') return 'Visa Card';
+  if (brand === 'Amex') return 'American Express';
+  return 'Credit / Debit Card';
+}
+
+/** Realistic golden metallic EMV smart-chip SVG for the virtual bank card. */
+const EmvChipSvg: React.FC = () => (
+  <svg viewBox="0 0 46 34" className="h-8 w-11 drop-shadow-sm" aria-hidden="true">
+    <defs>
+      <linearGradient id="emvGold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#FDE68A" />
+        <stop offset="45%" stopColor="#D4A64A" />
+        <stop offset="100%" stopColor="#A67C2E" />
+      </linearGradient>
+    </defs>
+    <rect x="0.75" y="0.75" width="44.5" height="32.5" rx="6" fill="url(#emvGold)" stroke="#926B22" strokeWidth="1" />
+    <path
+      d="M1 12h13M1 22h13M32 12h13M32 22h13M16 1v32M30 1v32M16 17h14"
+      stroke="#7C5819"
+      strokeWidth="1.15"
+      strokeOpacity="0.65"
+      fill="none"
+    />
+    <rect x="14.5" y="10.5" width="17" height="13" rx="2.5" fill="url(#emvGold)" stroke="#7C5819" strokeWidth="1" strokeOpacity="0.7" />
+  </svg>
+);
 
 /**
  * Generates a crisp, deterministic 21x21 QR matrix SVG from the invoice & amount payload
- * so every hospital bill renders a unique, realistic scannable-style LankaQR graphic.
+ * so every hospital bill renders a unique, realistic LankaQR code graphic.
  */
 const LankaQrSvg: React.FC<{ seed: string }> = ({ seed }) => {
   const cells = useMemo(() => {
@@ -79,7 +116,6 @@ const LankaQrSvg: React.FC<{ seed: string }> = ({ seed }) => {
     const rects: Array<{ x: number; y: number }> = [];
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
-        // Reserve center 5x5 for MetroCare QR emblem
         if (r >= 8 && r <= 12 && c >= 8 && c <= 12) continue;
         const finder = isFinder(r, c);
         if (finder === true) {
@@ -120,36 +156,69 @@ const LankaQrSvg: React.FC<{ seed: string }> = ({ seed }) => {
   );
 };
 
-const CardBrandMark: React.FC<{ brand: 'Visa' | 'Mastercard' | 'Amex' | 'Card'; compact?: boolean }> = ({
-  brand,
-  compact
-}) => {
+/** Compact brand emblem inside the Card Number input field. */
+const InputCardBrandMark: React.FC<{ brand: CardBrand }> = ({ brand }) => {
   if (brand === 'Mastercard') {
     return (
       <span className="inline-flex items-center">
-        <span className={`${compact ? 'h-4 w-4' : 'h-6 w-6'} rounded-full bg-red-500/90`} />
-        <span
-          className={`${compact ? '-ml-1.5 h-4 w-4' : '-ml-2.5 h-6 w-6'} rounded-full bg-amber-400/90`}
-        />
+        <span className="h-4 w-4 rounded-full bg-[#EB001B]" />
+        <span className="-ml-1.5 h-4 w-4 rounded-full bg-[#F79E1B]/95" />
       </span>
     );
   }
   if (brand === 'Visa') {
+    return <span className="font-display text-xs font-black italic tracking-tight text-navy-900">VISA</span>;
+  }
+  if (brand === 'Amex') {
     return (
-      <span
-        className={`font-display font-black italic tracking-tight text-navy-900 ${
-          compact ? 'text-xs' : 'text-base'
-        }`}
-      >
+      <span className="rounded bg-sky-600 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider text-white">
+        AMEX
+      </span>
+    );
+  }
+  return <CreditCard className="h-4 w-4 text-clinical-600" />;
+};
+
+/** Authentic network emblem displayed on the dark metallic bank card. */
+const VirtualCardNetworkBadge: React.FC<{ brand: CardBrand }> = ({ brand }) => {
+  if (brand === 'Mastercard') {
+    return (
+      <div className="flex flex-col items-end">
+        <span className="inline-flex items-center">
+          <span className="h-6 w-6 rounded-full bg-[#EB001B]/95" />
+          <span className="-ml-2.5 h-6 w-6 rounded-full bg-[#F79E1B]/95" />
+        </span>
+        <span className="mt-0.5 text-[8px] font-semibold tracking-wider text-white/75">mastercard</span>
+      </div>
+    );
+  }
+  if (brand === 'Visa') {
+    return (
+      <span className="font-display text-lg font-black italic tracking-tight text-white drop-shadow-sm">
         VISA
       </span>
     );
   }
-  return <CreditCard className={`${compact ? 'h-4 w-4' : 'h-5 w-5'} text-clinical-600`} />;
+  if (brand === 'Amex') {
+    return (
+      <span className="rounded-md border border-sky-300/40 bg-sky-500/30 px-2 py-0.5 font-display text-[11px] font-black tracking-wider text-white">
+        AMEX
+      </span>
+    );
+  }
+  // Default before typing: subtle dual Visa + Mastercard badge like a real universal card terminal
+  return (
+    <div className="flex items-center gap-2">
+      <span className="font-display text-xs font-black italic tracking-tight text-white/90">VISA</span>
+      <span className="inline-flex items-center">
+        <span className="h-4 w-4 rounded-full bg-[#EB001B]/90" />
+        <span className="-ml-1.5 h-4 w-4 rounded-full bg-[#F79E1B]/90" />
+      </span>
+    </div>
+  );
 };
 
 export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClose }) => {
-  const { user } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -163,10 +232,10 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
   const [passcode, setPasscode] = useState('');
   const [bankRef, setBankRef] = useState('');
   const [bankNotes, setBankNotes] = useState('');
-  const [secondsLeft, setSecondsLeft] = useState(600);
   const [completedReceipt, setCompletedReceipt] = useState<{
     payment: PaymentRow;
     invoiceId: string;
+    channelLabel: string;
   } | null>(null);
   const [isPrintingPdf, setIsPrintingPdf] = useState(false);
 
@@ -175,31 +244,23 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
       setChannel('card');
       setAmount(String(invoice.balanceAmount));
       setCardNumber('');
-      setCardholderName(`${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() || 'Patient');
+      setCardholderName('');
       setCvv('');
       setExpMonth('');
       setExpYear('');
       setPasscode('');
       setBankRef('');
       setBankNotes('');
-      setSecondsLeft(600);
       setCompletedReceipt(null);
     }
-  }, [invoice, user?.firstName, user?.lastName]);
-
-  // Live 10-minute checkout session countdown timer
-  useEffect(() => {
-    if (!invoice || completedReceipt) return;
-    const timer = window.setInterval(() => {
-      setSecondsLeft((s) => (s > 0 ? s - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [invoice, completedReceipt]);
+  }, [invoice]);
 
   const cardDigits = cardNumber.replace(/\D/g, '').slice(0, 16);
   const cardBrand = detectCardBrand(cardDigits);
+  const cardGroups = formatLiveCardGroups(cardDigits);
   const isCardValid =
     cardDigits.length === 16 &&
+    cardholderName.trim().length >= 2 &&
     cvv.trim().length >= 3 &&
     expMonth.trim().length === 2 &&
     Number(expMonth) >= 1 &&
@@ -216,7 +277,7 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
         throw new Error('Enter a valid payment amount greater than 0');
       }
       if (mode === 'Card' && !isCardValid) {
-        throw new Error('Please enter complete card number, expiry, CVV, and passcode');
+        throw new Error('Please enter complete card number, cardholder name, expiry, CVV, and passcode');
       }
       return pharmacyBillingService.processOnlineCheckout({
         invoiceId: invoice._id,
@@ -233,12 +294,16 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
             })
       });
     },
-    onSuccess: (res) => {
+    onSuccess: (res, mode) => {
       toast.success(
         'Payment Successful',
         `Official receipt ${res.payment.receiptNumber} issued and invoice updated.`
       );
-      setCompletedReceipt({ payment: res.payment, invoiceId: res.invoice._id });
+      setCompletedReceipt({
+        payment: res.payment,
+        invoiceId: res.invoice._id,
+        channelLabel: formatChannelLabel(mode === 'QR' ? 'qr' : 'card', cardBrand)
+      });
       void queryClient.invalidateQueries({ queryKey: ['role-dashboard'] });
       void queryClient.invalidateQueries({ queryKey: ['invoices'] });
       void queryClient.invalidateQueries({ queryKey: ['payments'] });
@@ -291,18 +356,16 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
 
   if (!invoice) return null;
 
-  const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
-  const secs = String(secondsLeft % 60).padStart(2, '0');
-  const maskedLast4 = cardDigits.length >= 4 ? cardDigits.slice(-4) : '••••';
   const displayExp =
     expMonth || expYear ? `${expMonth.padEnd(2, 'M')}/${expYear.padEnd(2, 'Y')}` : 'MM/YY';
+  const displayHolder = cardholderName.trim() ? cardholderName.trim().toUpperCase() : 'CARDHOLDER NAME';
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={`MetroCare Pay — ${invoice.invoiceNumber}`}
+      aria-label={`MetroCare HMS Payment — ${invoice.invoiceNumber}`}
     >
       <div className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl">
         {/* Top Close Button */}
@@ -344,9 +407,7 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
               </div>
               <div className="flex justify-between py-1.5">
                 <span className="text-slate-500">Payment Channel</span>
-                <span className="font-semibold text-navy-900">
-                  {channel === 'qr' ? 'LankaQR Scan & Pay' : `${cardBrand} Card`}
-                </span>
+                <span className="font-semibold text-navy-900">{completedReceipt.channelLabel}</span>
               </div>
               <div className="flex justify-between py-1.5">
                 <span className="text-slate-500">Authorization Ref</span>
@@ -372,42 +433,30 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
             </div>
           </div>
         ) : (
-          /* 2-Column Commercial Checkout Layout (Reference-Inspired in Navy + Medical Teal) */
+          /* 2-Column Commercial Checkout Layout (Navy + Medical Teal) */
           <div className="grid gap-6 p-6 sm:p-8 lg:grid-cols-12">
-            {/* LEFT COLUMN: Brand Header, Timer, Method Tabs & Form */}
+            {/* LEFT COLUMN: Official MetroCare HMS Logo, Channel Tabs & Payment Form */}
             <div className="space-y-5 lg:col-span-7">
-              {/* Header Bar */}
+              {/* Exact Official Website Brand Header (no countdown timer) */}
               <div className="flex flex-wrap items-center justify-between gap-3 pr-6">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy-900 text-clinical-300 shadow-sm">
-                    <Activity className="h-5 w-5" />
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy-900 text-white shadow-sm">
+                    <Activity className="h-5 w-5 text-clinical-200" />
                   </div>
                   <div>
                     <p className="font-display text-lg font-extrabold leading-none text-navy-900">
-                      MetroCare<span className="font-semibold text-clinical-600">Pay</span>
+                      MetroCare <span className="text-clinical-600">HMS</span>
                     </p>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      Encrypted Hospital Billing Checkout
+                    <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Hospital Billing &amp; Payment Portal
                     </p>
                   </div>
                 </div>
 
-                {/* Live Session Countdown Clock (matching reference digit tiles) */}
-                <div className="flex items-center gap-1 font-mono text-sm font-bold text-white">
-                  <span className="flex h-8 w-7 items-center justify-center rounded-lg bg-navy-900">
-                    {mins[0]}
-                  </span>
-                  <span className="flex h-8 w-7 items-center justify-center rounded-lg bg-navy-900">
-                    {mins[1]}
-                  </span>
-                  <span className="px-0.5 text-navy-900">:</span>
-                  <span className="flex h-8 w-7 items-center justify-center rounded-lg bg-navy-900">
-                    {secs[0]}
-                  </span>
-                  <span className="flex h-8 w-7 items-center justify-center rounded-lg bg-navy-900">
-                    {secs[1]}
-                  </span>
-                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-200 bg-clinical-50 px-3 py-1 text-[11px] font-semibold text-clinical-700">
+                  <Lock className="h-3 w-3" />
+                  Secure Checkout
+                </span>
               </div>
 
               {/* 3 Natural Payment Channels */}
@@ -471,7 +520,7 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
 
               {channel === 'card' && (
                 <div className="space-y-4">
-                  {/* Card Number Field (Reference style with brand icon + verified badge) */}
+                  {/* Card Number Field */}
                   <div>
                     <div className="mb-1.5 flex items-center justify-between">
                       <div>
@@ -485,12 +534,12 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
                       </span>
                     </div>
                     <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 focus-within:border-clinical-600 focus-within:bg-white focus-within:ring-2 focus-within:ring-clinical-500/20">
-                      <CardBrandMark brand={cardBrand} compact />
+                      <InputCardBrandMark brand={cardBrand} />
                       <input
                         type="text"
                         inputMode="numeric"
-                        placeholder="4532 - 8910 - 3421 - 7890"
-                        value={formatCardDisplay(cardDigits)}
+                        placeholder="4532  8910  3421  7890"
+                        value={formatCardInput(cardDigits)}
                         onChange={(e) => setCardNumber(e.target.value.replace(/\D/g, '').slice(0, 16))}
                         className="flex-1 bg-transparent font-mono text-sm font-medium tracking-wider text-navy-900 placeholder:text-slate-400 focus:outline-none"
                       />
@@ -500,19 +549,19 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
                     </div>
                   </div>
 
-                  {/* Cardholder Name */}
+                  {/* Cardholder Name (Blank by default — payer enters their own card name) */}
                   <div className="grid items-center gap-2 sm:grid-cols-12">
                     <div className="sm:col-span-5">
                       <p className="text-sm font-bold text-navy-900">Cardholder Name</p>
-                      <p className="text-[11px] text-slate-500">Name printed on card</p>
+                      <p className="text-[11px] text-slate-500">Exact name printed on card</p>
                     </div>
                     <div className="sm:col-span-7">
                       <input
                         type="text"
                         value={cardholderName}
                         onChange={(e) => setCardholderName(e.target.value)}
-                        placeholder="Full name on card"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-navy-900 focus:border-clinical-600 focus:outline-none focus:ring-2 focus:ring-clinical-500/20"
+                        placeholder="e.g., A. B. PERERA"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-navy-900 placeholder:text-slate-400 focus:border-clinical-600 focus:outline-none focus:ring-2 focus:ring-clinical-500/20"
                       />
                     </div>
                   </div>
@@ -538,7 +587,7 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
                     </div>
                   </div>
 
-                  {/* Expiry Date (MM / YY side-by-side boxes like reference) */}
+                  {/* Expiry Date (MM / YY side-by-side boxes) */}
                   <div className="grid items-center gap-2 sm:grid-cols-12">
                     <div className="sm:col-span-5">
                       <p className="text-sm font-bold text-navy-900">Expiry Date</p>
@@ -552,7 +601,7 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
                         placeholder="MM"
                         value={expMonth}
                         onChange={(e) => setExpMonth(e.target.value.replace(/\D/g, '').slice(0, 2))}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-center font-mono text-sm font-bold text-navy-900 focus:border-clinical-600 focus:outline-none focus:ring-2 focus:ring-clinical-500/20"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-center font-mono text-sm font-bold text-navy-900 focus:border-clinical-600 focus:outline-none focus:ring-2 focus:ring-clinical-500/20"
                       />
                       <span className="font-bold text-slate-400">/</span>
                       <input
@@ -562,7 +611,7 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
                         placeholder="YY"
                         value={expYear}
                         onChange={(e) => setExpYear(e.target.value.replace(/\D/g, '').slice(0, 2))}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-center font-mono text-sm font-bold text-navy-900 focus:border-clinical-600 focus:outline-none focus:ring-2 focus:ring-clinical-500/20"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-center font-mono text-sm font-bold text-navy-900 focus:border-clinical-600 focus:outline-none focus:ring-2 focus:ring-clinical-500/20"
                       />
                     </div>
                   </div>
@@ -606,7 +655,6 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
                       LankaQR Instant Scan &amp; Pay
                     </span>
 
-                    {/* QR Frame with Teal Corner Accents */}
                     <div className="relative mt-4 rounded-2xl border-2 border-navy-900/15 bg-white p-3.5 shadow-card">
                       <LankaQrSvg seed={`${invoice.invoiceNumber}-${numericAmount}`} />
                     </div>
@@ -689,44 +737,93 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
               )}
             </div>
 
-            {/* RIGHT COLUMN: Floating Card Preview + Perforated Ticket Receipt Summary */}
+            {/* RIGHT COLUMN: Realistic Real-World Bank Card + Perforated Ticket Receipt Summary */}
             <div className="flex flex-col justify-between lg:col-span-5">
-              <div className="relative flex flex-1 flex-col pt-10">
-                {/* Floating Virtual Card (overlapping top of ticket like reference!) */}
-                <div className="relative z-10 mx-auto w-[86%] rounded-2xl border border-slate-200/90 bg-gradient-to-br from-white via-slate-50 to-clinical-50/60 p-5 shadow-xl">
-                  <div className="h-1 w-12 mx-auto -mt-5 mb-4 rounded-b-full bg-clinical-600" />
-                  <div className="flex items-center justify-between">
-                    {/* EMV Metallic Chip */}
-                    <div className="h-7 w-9 rounded-md border border-slate-300 bg-gradient-to-br from-slate-200 to-slate-300/70" />
-                    <Wifi className="h-5 w-5 rotate-90 text-slate-400" />
-                  </div>
+              <div className="relative flex flex-1 flex-col pt-6">
+                {/* Realistic Metallic Real-World Debit/Credit Card */}
+                <div className="relative z-10 mx-auto w-[92%] overflow-hidden rounded-2xl bg-gradient-to-br from-[#0A1E35] via-[#0F2F4F] to-[#0D5C63] p-5 text-white shadow-[0_20px_40px_-14px_rgba(9,26,43,0.65)] ring-1 ring-white/15">
+                  {/* Subtle Real-World Metallic Light Sheen & Geometric Arcs */}
+                  <div
+                    className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-clinical-500/20 blur-2xl"
+                    aria-hidden="true"
+                  />
+                  <div
+                    className="pointer-events-none absolute -bottom-16 -left-10 h-44 w-44 rounded-full bg-sky-400/15 blur-2xl"
+                    aria-hidden="true"
+                  />
+                  <div
+                    className="pointer-events-none absolute right-6 top-1/2 h-28 w-28 -translate-y-1/2 rounded-full border border-white/[0.06]"
+                    aria-hidden="true"
+                  />
+                  <div
+                    className="pointer-events-none absolute right-1 top-1/2 h-40 w-40 -translate-y-1/2 rounded-full border border-white/[0.05]"
+                    aria-hidden="true"
+                  />
 
-                  <div className="mt-7">
-                    <p className="truncate text-xs font-medium text-slate-500">
-                      {channel === 'qr'
-                        ? 'MetroCare Colombo • LankaQR'
-                        : cardholderName || 'Cardholder Name'}
-                    </p>
-                    <p className="mt-1 font-mono text-base font-bold tracking-widest text-navy-900">
-                      {channel === 'qr' ? 'QR •••• LKR' : `••••  ${maskedLast4}`}
-                    </p>
-                  </div>
-
-                  <div className="mt-5 flex items-center justify-between">
-                    <span className="font-mono text-xs font-semibold text-navy-900">
-                      {channel === 'qr' ? 'INSTANT' : displayExp}
+                  {/* Top Row: Bank/Channel Tag + Contactless NFC Wave */}
+                  <div className="relative flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <EmvChipSvg />
+                      <Wifi className="h-4 w-4 rotate-90 text-white/65" />
+                    </div>
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-clinical-200/90">
+                      {channel === 'qr' ? 'LANKAQR PAY' : 'DEBIT / CREDIT'}
                     </span>
+                  </div>
+
+                  {/* Middle: Embossed 16-Digit Card Number (updates live as payer types) */}
+                  <div className="relative mt-6">
                     {channel === 'qr' ? (
-                      <QrCode className="h-5 w-5 text-clinical-600" />
+                      <div className="flex items-center gap-2.5">
+                        <QrCode className="h-5 w-5 text-clinical-200" />
+                        <p className="font-mono text-sm font-semibold tracking-[0.18em] text-white/95">
+                          LANKAQR • INSTANT LKR
+                        </p>
+                      </div>
                     ) : (
-                      <CardBrandMark brand={cardBrand} />
+                      <div className="flex items-center justify-between font-mono text-[15px] font-semibold tracking-[0.16em] text-white drop-shadow-sm">
+                        {cardGroups.map((group, idx) => (
+                          <span key={idx}>{group}</span>
+                        ))}
+                      </div>
                     )}
+                  </div>
+
+                  {/* Bottom Row: Cardholder Name, Valid Thru & Authentic Network Emblem */}
+                  <div className="relative mt-6 flex items-end justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[8px] font-semibold uppercase tracking-[0.16em] text-white/55">
+                        {channel === 'qr' ? 'MERCHANT' : 'CARD HOLDER'}
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-xs font-semibold tracking-wider text-white/95">
+                        {channel === 'qr' ? 'METROCARE COLOMBO' : displayHolder}
+                      </p>
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <p className="text-[8px] font-semibold uppercase tracking-[0.16em] text-white/55">
+                        {channel === 'qr' ? 'STATUS' : 'VALID THRU'}
+                      </p>
+                      <p className="mt-0.5 font-mono text-xs font-semibold tracking-wider text-white/95">
+                        {channel === 'qr' ? 'ACTIVE' : displayExp}
+                      </p>
+                    </div>
+
+                    <div className="ml-2 shrink-0">
+                      {channel === 'qr' ? (
+                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-clinical-200">
+                          <Activity className="h-4 w-4" />
+                        </span>
+                      ) : (
+                        <VirtualCardNetworkBadge brand={cardBrand} />
+                      )}
+                    </div>
                   </div>
                 </div>
 
-                {/* Ticket Summary Card with Perforated Cutouts */}
+                {/* Perforated Hospital Ticket Summary Card */}
                 <div className="-mt-16 flex-1 rounded-2xl border border-slate-200/80 bg-slate-50/90 pt-24 text-xs">
-                  <div className="space-y-2.5 px-6 pb-5 pt-4">
+                  <div className="space-y-2.5 px-6 pb-5 pt-3">
                     <div className="flex justify-between">
                       <span className="text-slate-500">Hospital</span>
                       <span className="font-bold text-navy-900">MetroCare Colombo</span>
@@ -752,11 +849,7 @@ export const PatientPayModal: React.FC<PatientPayModalProps> = ({ invoice, onClo
                     <div className="flex justify-between">
                       <span className="text-slate-500">Channel</span>
                       <span className="font-semibold text-navy-900">
-                        {channel === 'card'
-                          ? `${cardBrand} Card`
-                          : channel === 'qr'
-                            ? 'LankaQR Scan & Pay'
-                            : 'Bank Transfer'}
+                        {formatChannelLabel(channel, cardBrand)}
                       </span>
                     </div>
                   </div>
