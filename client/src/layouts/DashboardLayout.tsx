@@ -77,6 +77,14 @@ export const DashboardLayout: React.FC = () => {
     navigate('/login');
   };
 
+  const isPatient = user?.roleCode === 'PATIENT';
+  const PATIENT_GROUP_LABELS: Record<string, string> = {
+    Overview: 'Overview',
+    Clinical: 'My Health',
+    Operations: 'Hospital Services',
+    Administration: 'Account'
+  };
+
   const renderSidebarContent = (collapsed: boolean) => (
     <div className="flex h-full flex-col bg-navy-900 text-slate-100">
       <div className="flex h-16 items-center justify-between border-b border-navy-800 px-4">
@@ -89,7 +97,9 @@ export const DashboardLayout: React.FC = () => {
               <p className="font-display text-base font-bold leading-tight text-white">
                 MetroCare HMS
               </p>
-              <p className="text-[11px] font-medium text-navy-200">Hospital Operations</p>
+              <p className="text-[11px] font-medium text-navy-200">
+                {isPatient ? 'Patient Care Portal' : 'Hospital Operations'}
+              </p>
             </div>
           )}
         </Link>
@@ -118,7 +128,7 @@ export const DashboardLayout: React.FC = () => {
           <div key={groupName}>
             {!collapsed && (
               <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-navy-300">
-                {groupName}
+                {isPatient ? PATIENT_GROUP_LABELS[groupName] ?? groupName : groupName}
               </p>
             )}
             <div className="space-y-1">
@@ -201,7 +211,7 @@ export const DashboardLayout: React.FC = () => {
 
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm truncate">
               <Link to="/dashboard" className="font-medium text-slate-500 hover:text-navy-900">
-                HMS
+                {isPatient ? 'Patient Portal' : 'HMS'}
               </Link>
               {breadcrumbs.map((crumb, idx) => (
                 <React.Fragment key={crumb.path}>

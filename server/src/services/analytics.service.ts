@@ -343,10 +343,13 @@ export async function getRoleDashboardSummary(req: Request) {
       recentLabRequests,
       recentPrescriptions,
       recentInvoices,
-      pendingVerificationPayments
+      pendingVerificationPayments,
+      latestMedicalRecord
     ] = await Promise.all([
       PatientModel.findById(pid)
-        .select('patientId firstName lastName bloodGroup dateOfBirth gender medicalOverview')
+        .select(
+          'patientId firstName lastName bloodGroup dateOfBirth gender contactNumber email emergencyContact medicalOverview registrationDate'
+        )
         .lean(),
       AppointmentModel.find({
         patientId: pid,
@@ -363,11 +366,13 @@ export async function getRoleDashboardSummary(req: Request) {
         .limit(6)
         .populate({ path: 'doctorId', populate: { path: 'userId', select: 'firstName lastName' } })
         .populate('departmentId', 'name')
+        .populate('appointmentId', 'appointmentNumber status scheduledStart')
         .lean(),
       LabRequestModel.find({ patientId: pid })
         .sort({ createdAt: -1 })
         .limit(6)
         .populate('testId', 'testCode name')
+        .populate({ path: 'doctorId', populate: { path: 'userId', select: 'firstName lastName' } })
         .lean(),
       PrescriptionModel.find({ patientId: pid })
         .sort({ createdAt: -1 })
@@ -381,6 +386,11 @@ export async function getRoleDashboardSummary(req: Request) {
       })
         .sort({ paymentDate: -1 })
         .populate('invoiceId', 'invoiceNumber')
+        .lean(),
+      MedicalRecordModel.findOne({ patientId: pid })
+        .sort({ visitDate: -1 })
+        .populate({ path: 'doctorId', populate: { path: 'userId', select: 'firstName lastName' } })
+        .select('recordNumber visitDate chiefComplaint vitals diagnoses followUpDate doctorId')
         .lean()
     ]);
 
@@ -395,9 +405,83 @@ export async function getRoleDashboardSummary(req: Request) {
       .filter((inv) => ['Pending', 'Partially Paid'].includes(inv.paymentStatus))
       .reduce((sum, inv) => sum + (inv.balanceAmount || 0), 0);
 
+    // Derive live Care Journey stage from the patient's most recent active appointment or visit
+    const latestVisit = recentVisits[0] ?? null;
+    const activeApt = upcomingAppointments[0] ?? null;
+    const journeyVisitId = latestVisit ? String(latestVisit._id) : null;
+    const journeyHasEmr = Boolean(
+      latestMedicalRecord &&
+        (!journeyVisitId ||
+          latestVisit?.status === 'Completed' ||
+          latestVisit?.status === 'In Consultation' ||
+          latestMedicalRecord.visitDate)
+    );
+    const journeyLabs = recentLabRequests.filter(
+      (l) => !journeyVisitId || String(l.outpatientVisitId ?? '') === journeyVisitId
+    );
+    const journeyRxs = recentPrescriptions.filter(
+      (rx) => !journeyVisitId || String(rx.outpatientVisitId ?? '') === journeyVisitId
+    );
+    const latestInv = recentInvoices[0] ?? null;
+
+    let currentJourneyStage = 0; // 1=Booked, 2=Checked In, 3=Consultation, 4=Lab/Pharmacy, 5=Billing, 6=Completed
+    let journeyLabel = '';
+    let journeyRef = '';
+    if (latestVisit || activeApt) {
+      if (latestVisit && latestVisit.status === 'Completed') {
+        currentJourneyStage = 6;
+        journeyLabel = 'Visit Completed';
+        journeyRef = latestVisit.visitNumber;
+      } else if (latestInv && ['Pending', 'Partially Paid'].includes(latestInv.paymentStatus)) {
+        currentJourneyStage = 5;
+        journeyLabel = 'Invoice Ready for Payment';
+        journeyRef = latestInv.invoiceNumber;
+      } else if (
+        journeyLabs.some((l) => l.status !== 'Cancelled') ||
+        journeyRxs.some((r) => r.status !== 'Cancelled')
+      ) {
+        currentJourneyStage = 4;
+        journeyLabel = 'Lab & Pharmacy Processing';
+        journeyRef = latestVisit?.visitNumber || activeApt?.appointmentNumber || '';
+      } else if (latestVisit?.status === 'In Consultation' || (latestVisit && journeyHasEmr)) {
+        currentJourneyStage = 3;
+        journeyLabel = 'Doctor Consultation';
+        journeyRef = latestVisit?.visitNumber || '';
+      } else if (
+        latestVisit?.status === 'Waiting' ||
+        activeApt?.status === 'Checked In' ||
+        activeApt?.status === 'In Progress'
+      ) {
+        currentJourneyStage = 2;
+        journeyLabel = 'Checked In — Waiting Queue';
+        journeyRef = latestVisit?.visitNumber || activeApt?.appointmentNumber || '';
+      } else if (activeApt) {
+        currentJourneyStage = 1;
+        journeyLabel = 'Appointment Confirmed';
+        journeyRef = activeApt.appointmentNumber;
+      }
+    }
+
     return {
       role,
       patientProfile,
+      latestMedicalRecord: latestMedicalRecord ?? null,
+      careJourney:
+        currentJourneyStage > 0
+          ? {
+              stage: currentJourneyStage,
+              statusLabel: journeyLabel,
+              referenceNumber: journeyRef,
+              doctorName: latestVisit?.doctorId
+                ? `Dr. ${(latestVisit.doctorId as unknown as { userId?: { firstName?: string; lastName?: string } })?.userId?.firstName ?? ''} ${(latestVisit.doctorId as unknown as { userId?: { firstName?: string; lastName?: string } })?.userId?.lastName ?? ''}`.trim()
+                : activeApt?.doctorId
+                  ? `Dr. ${(activeApt.doctorId as unknown as { userId?: { firstName?: string; lastName?: string } })?.userId?.firstName ?? ''} ${(activeApt.doctorId as unknown as { userId?: { firstName?: string; lastName?: string } })?.userId?.lastName ?? ''}`.trim()
+                  : undefined,
+              departmentName:
+                (latestVisit?.departmentId as unknown as { name?: string })?.name ||
+                (activeApt?.departmentId as unknown as { name?: string })?.name
+            }
+          : null,
       kpis: {
         upcomingAppointments: upcomingAppointments.length,
         totalVisits,
