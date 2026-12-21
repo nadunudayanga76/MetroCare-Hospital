@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { CalendarClock, CalendarDays, CheckCircle2, Clock, List, Plus, Printer, XCircle } from 'lucide-react';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { StatusBadge } from '@/components/common/Badge';
@@ -26,6 +27,7 @@ export const AppointmentsPage: React.FC = () => {
   const { user, hasPermission } = useAuth();
   const isPatient = user?.roleCode === 'PATIENT';
   const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
 
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
@@ -43,6 +45,22 @@ export const AppointmentsPage: React.FC = () => {
   const [visitType, setVisitType] = useState('Consultation');
   const [reason, setReason] = useState('');
   const [confirmedAppt, setConfirmedAppt] = useState<AppointmentItem | null>(null);
+
+  // Pre-open booking modal when navigated from Patient Doctor / Department Directory
+  useEffect(() => {
+    const paramDoctorId = searchParams.get('doctorId');
+    const paramDepartmentId = searchParams.get('departmentId');
+    if (paramDoctorId || paramDepartmentId) {
+      setDepartmentFilterId(paramDepartmentId || '');
+      setDoctorId(paramDoctorId || '');
+      setSelectedSlot(null);
+      setBookOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('doctorId');
+      next.delete('departmentId');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   // Cancel modal state
   const [cancelTarget, setCancelTarget] = useState<AppointmentItem | null>(null);
