@@ -1018,9 +1018,8 @@ export const LandingPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-col items-start justify-between gap-2 border-t border-slate-200 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center">
+          <div className="flex items-center justify-center border-t border-slate-200 pt-6 text-xs text-slate-500 sm:justify-start">
             <p>© {new Date().getFullYear()} {hospitalName}. All rights reserved.</p>
-            <p>Patient &amp; Clinical Portal • Role-Based Access &amp; Audit Logging Active</p>
           </div>
         </div>
       </footer>
