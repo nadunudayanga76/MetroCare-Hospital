@@ -5,7 +5,9 @@ import { authenticate } from '../middlewares/auth.middleware';
 import { authorizePermission } from '../middlewares/rbac.middleware';
 import { validateRequest } from '../middlewares/validate.middleware';
 import {
+  confirmStripeCheckoutSchema,
   createInvoiceSchema,
+  createStripeCheckoutSchema,
   recordPaymentSchema,
   refundPaymentSchema,
   submitPatientPaymentSchema,
@@ -49,6 +51,18 @@ paymentRouter.post(
   authorizePermission(PERMISSIONS.PAYMENTS_READ),
   validateRequest(submitPatientPaymentSchema),
   billingController.submitPatientPayment
+);
+paymentRouter.post(
+  '/stripe/checkout-session',
+  authorizePermission([PERMISSIONS.PAYMENTS_READ, PERMISSIONS.PAYMENTS_RECORD]),
+  validateRequest(createStripeCheckoutSchema),
+  billingController.createStripeCheckout
+);
+paymentRouter.post(
+  '/stripe/confirm',
+  authorizePermission([PERMISSIONS.PAYMENTS_READ, PERMISSIONS.PAYMENTS_RECORD]),
+  validateRequest(confirmStripeCheckoutSchema),
+  billingController.confirmStripeCheckout
 );
 paymentRouter.patch(
   '/:id/verify',

@@ -41,11 +41,15 @@ const envSchema = z.object({
   RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().min(10).default(200),
   AUTH_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().min(5).default(10),
 
-  HOSPITAL_NAME: z.string().default('MetroCare General Hospital'),
-  HOSPITAL_TIMEZONE: z.string().default('UTC'),
-  DEFAULT_CURRENCY: z.string().default('USD'),
+  HOSPITAL_NAME: z.string().default('MetroCare Hospital Colombo'),
+  HOSPITAL_TIMEZONE: z.string().default('Asia/Colombo'),
+  DEFAULT_CURRENCY: z.string().default('LKR'),
   DEFAULT_TAX_RATE: z.coerce.number().min(0).max(100).default(0),
   PHARMACY_EXPIRY_ALERT_DAYS: z.coerce.number().int().min(1).default(60),
+
+  STRIPE_SECRET_KEY: z.string().optional().default(''),
+  STRIPE_PUBLISHABLE_KEY: z.string().optional().default(''),
+  STRIPE_CURRENCY: z.string().default('lkr'),
 
   STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
   LOCAL_UPLOAD_DIR: z.string().default('./private_uploads'),

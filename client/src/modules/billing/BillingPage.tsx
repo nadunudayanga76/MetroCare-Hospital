@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, CreditCard, FileText, Plus, Printer, XCircle } from 'lucide-react';
 import { extractApiErrorMessage } from '@/api/axiosClient';
 import { Badge, StatusBadge } from '@/components/common/Badge';
@@ -27,10 +28,13 @@ export const BillingPage: React.FC = () => {
   const isPatient = user?.roleCode === 'PATIENT';
   const toast = useToast();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const handledStripeRef = useRef<string | null>(null);
 
   const [tab, setTab] = useState<'invoices' | 'payments'>('invoices');
   const [statusFilter, setStatusFilter] = useState('');
   const [patientPayInvoice, setPatientPayInvoice] = useState<PayableInvoiceSummary | null>(null);
+  const [verifyingStripe, setVerifyingStripe] = useState(false);
 
   // Generate invoice modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -48,6 +52,46 @@ export const BillingPage: React.FC = () => {
 
   // Printable invoice/receipt view
   const [viewInvoiceId, setViewInvoiceId] = useState<string | null>(null);
+
+  // Handle Stripe Checkout redirect return (?stripe_session_id=... or ?stripe_cancelled=1)
+  useEffect(() => {
+    const sessionId = searchParams.get('stripe_session_id');
+    const cancelled = searchParams.get('stripe_cancelled');
+
+    if (cancelled) {
+      toast.info('Stripe Checkout Cancelled', 'No payment was charged. You can retry anytime.');
+      setSearchParams({}, { replace: true });
+      return;
+    }
+
+    if (sessionId && handledStripeRef.current !== sessionId) {
+      handledStripeRef.current = sessionId;
+      setVerifyingStripe(true);
+      pharmacyBillingService
+        .confirmStripeCheckout(sessionId)
+        .then((res) => {
+          toast.success(
+            'Stripe Payment Successful',
+            res.payment?.receiptNumber
+              ? `Verified receipt ${res.payment.receiptNumber} issued and invoice updated.`
+              : 'Your Stripe card payment has been verified.'
+          );
+          void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+          void queryClient.invalidateQueries({ queryKey: ['payments'] });
+          void queryClient.invalidateQueries({ queryKey: ['role-dashboard'] });
+          if (res.invoice?._id) {
+            setViewInvoiceId(res.invoice._id);
+          }
+        })
+        .catch((err) => {
+          toast.error('Stripe Verification Failed', extractApiErrorMessage(err));
+        })
+        .finally(() => {
+          setVerifyingStripe(false);
+          setSearchParams({}, { replace: true });
+        });
+    }
+  }, [queryClient, searchParams, setSearchParams, toast]);
 
   const invoicesQuery = useQuery({
     queryKey: ['invoices', { statusFilter }],
@@ -336,6 +380,12 @@ export const BillingPage: React.FC = () => {
           </PermissionGate>
         }
       />
+
+      {verifyingStripe && (
+        <div className="mb-4 rounded-xl border border-clinical-200 bg-clinical-50 px-4 py-3 text-sm font-medium text-clinical-800">
+          Verifying your Stripe card payment and generating official receipt...
+        </div>
+      )}
 
       <div className="mb-5 flex gap-2 border-b border-slate-200 pb-3">
         <button

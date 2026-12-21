@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import * as billingService from '../services/billing.service';
+import * as stripeService from '../services/stripe.service';
 import { sendSuccess } from '../utils/apiResponse';
 import { asyncHandler } from '../utils/asyncHandler';
 
@@ -55,4 +56,14 @@ export const verifyPatientPayment = asyncHandler(async (req: Request, res: Respo
 export const refundPayment = asyncHandler(async (req: Request, res: Response) => {
   const result = await billingService.refundPayment(req.params.id, req.body, req);
   sendSuccess(req, res, result, 'Payment refunded');
+});
+
+export const createStripeCheckout = asyncHandler(async (req: Request, res: Response) => {
+  const result = await stripeService.createInvoiceStripeCheckoutSession(req.body, req);
+  sendSuccess(req, res, result, 'Stripe checkout session initialized', 201);
+});
+
+export const confirmStripeCheckout = asyncHandler(async (req: Request, res: Response) => {
+  const result = await stripeService.confirmStripeCheckoutSession(req.body.sessionId, req);
+  sendSuccess(req, res, result, 'Stripe payment verified and receipt recorded');
 });

@@ -140,3 +140,16 @@ export const verifyPaymentSchema = z.object({
     reason: z.string().trim().max(300).optional()
   })
 });
+
+export const createStripeCheckoutSchema = z.object({
+  body: z.object({
+    invoiceId: objectId,
+    amount: z.coerce.number().positive('Payment amount must be greater than zero').optional()
+  })
+});
+
+export const confirmStripeCheckoutSchema = z.object({
+  body: z.object({
+    sessionId: z.string().trim().min(10, 'Valid Stripe session ID is required').max(200)
+  })
+});

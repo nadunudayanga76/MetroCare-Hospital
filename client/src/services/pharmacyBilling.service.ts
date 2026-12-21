@@ -220,5 +220,24 @@ export const pharmacyBillingService = {
       reason: reason || undefined
     });
     return res.data.data;
+  },
+  async createStripeCheckout(invoiceId: string, amount?: number) {
+    const res = await axiosClient.post<
+      ApiSuccessResponse<{ sessionId: string; checkoutUrl: string; amount: number; currency: string }>
+    >(`${API_ENDPOINTS.PAYMENTS}/stripe/checkout-session`, {
+      invoiceId,
+      ...(amount !== undefined ? { amount } : {})
+    });
+    return res.data.data;
+  },
+  async confirmStripeCheckout(sessionId: string) {
+    const res = await axiosClient.post<
+      ApiSuccessResponse<{
+        alreadyProcessed: boolean;
+        payment?: PaymentRow | null;
+        invoice?: InvoiceRow | null;
+      }>
+    >(`${API_ENDPOINTS.PAYMENTS}/stripe/confirm`, { sessionId });
+    return res.data.data;
   }
 };
